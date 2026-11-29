@@ -223,15 +223,17 @@
       summaryEl.style.whiteSpace = 'pre-wrap';
       const originName = cfg.originName || ((cityOptions().find((c) => c.id === Number(cfg.originId)) || {}).label || '?').trim();
       summaryEl.textContent =
-        st.running && cfg.targetIslandName
+        on && cfg.targetIslandName
           ? `${originName} → ${cfg.colonyName} · hedef: ${cfg.targetIslandName} · max seviye ${cfg.maxLevel}` + poolText
           : '';
       // Durum satırı renkli; sonraki kontrole kalan süre saniyede bir güncellenir (bkz. IB.live.attach).
       const statusEl = el.querySelector('[data-k="status"]');
-      const text = (st.running && paused ? 'DURAKLATILDI — açınca kaldığı yerden devam eder.\n' : '') + st.status;
-      const tone = !st.running ? (st.stopReason ? 'bad' : 'idle') : paused ? 'idle' : IB.live.tone(st.status);
+      const text = !on
+        ? 'Kaynak şehir ve barbar sömürgesi seçilince çalışır.'
+        : (paused ? 'KAPALI — Açık tikini işaretleyince kaldığı yerden devam eder.\n' : '') + (st.status || '');
+      const tone = !on || paused ? 'idle' : IB.live.tone(st.status);
       statusEl.className = `status t-${tone}`;
-      statusEl.dataset.next = st.running && !paused && st.nextAt ? st.nextAt : 0;
+      statusEl.dataset.next = on && !paused && st.nextAt ? st.nextAt : 0;
       statusEl.innerHTML = `${escapeHtml(text)}<span class="cd"></span>`;
     }
     liveTick();
@@ -424,7 +426,6 @@
   });
   IB.onPauseChange((bot) => { if (bot === 'barbar') render(); });
   $('add').addEventListener('click', () => { M.add(); render(); });
-  $('stopAll').addEventListener('click', () => M.stopAll());
   $('notifyBtn').addEventListener('click', () => Notification.requestPermission().then(render));
 
   IB.onChange(render);
@@ -436,19 +437,15 @@
     }
   } catch (e) {}
   liveTick = IB.live.attach(root, () => {
-    const stopped = M.rotations.find((r) => !r.st.running && r.st.stopReason);
     const cur = M.current === 'stock' ? 'asker havuzu' : M.current ? (M.get(M.current) || {}).label : null;
     return {
       paused: IB.isPaused('barbar'),
       passive: M.passive,
-      running: M.running,
-      status: stopped ? `Durdu: ${stopped.label}: ${stopped.st.stopReason}` : 'Durdu',
+      running: M.rotations.some((r) => r.configured),
+      status: 'Kaynak şehir ve barbar sömürgesi seçilmiş rotasyon yok.',
       current: cur,
-      items: M.rotations.filter((r) => r.st.running).map((r) => ({ label: r.label, status: r.st.status, nextAt: r.st.nextAt })),
+      items: M.rotations.filter((r) => r.configured).map((r) => ({ label: r.label, status: r.st.status, nextAt: r.st.nextAt })),
     };
   });
   render();
-
-  // Sayfa yenilendiyse ve çalışan rotasyon varsa devam et.
-  setTimeout(() => M.resumeIfRunning(), 5000);
 })();

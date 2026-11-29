@@ -1569,4 +1569,9 @@
   window.addEventListener('storage', (e) => {
     if (e.key === KEY && (Manager.passive || !Manager._looping)) Manager.reload();
   });
+  // Sayfa açılınca döngü başlar; bir sebeple biterse bekçi yeniden başlatır (diğer botlar gibi).
+  if (IB.inGame()) {
+    setTimeout(() => Manager.loop(), 5000);
+    setInterval(() => { if (!Manager._looping) Manager.loop(); }, 120000);
+  }
 })();

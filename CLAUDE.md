@@ -43,6 +43,11 @@ günlükleri, canlı durumları, ayarları; gerekiyorsa akademi ekranının ham 
 oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
 
 ## Açık notlar
+- **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in
+  `src/rotation.js`). Ana saldırı dönünce köyde kalan kaynak tek seferde alınamıyorsa: 1 şahmerdan (köyün süresini
+  uzatır), 60-90 sn sonra 30 hoplit + 12 havan topu (sayılar sabit, kullanıcı isteği), gemi yetmezse son tur tekrarlanır.
+  Doğrulanmamış: yalnız şahmerdanla yağma gönderilebiliyor mu, toparlanma bitişi gerçekten uzuyor mu (ilk tekrar turunda
+  günlüğe "önce/şimdi" yazılır). Sorun çıkarsa Günlük dökümünü iste.
 - **Deney botu canlıda henüz doğrulanmadı.** Deney isteği, bir arkadaşın Günlük dökümündeki gerçek HTML'den kuruldu:
   akademide `form#accelResearchForm` (action=CityScreen, function=buyResearch, useAthenasScroll, payWithAmbrosia,
   cityId, position), içinde iki `.experiment` kutusu; `conductExperiment(0)` = "Deney yap" (kristal),

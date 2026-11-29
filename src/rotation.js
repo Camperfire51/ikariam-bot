@@ -20,6 +20,10 @@
   const MAX_WAIT_SEC = 1800;
   const AHEAD_ROUNDS = 3; // asker havuzu: sıradaki saldırı dahil bu kadar turun askeri, tur başına bir kışla emriyle basılır
   const QUEUE_MAX = 3; // kışla kuyruğu en fazla 3 emir alır
+  const FOLLOW_MARGIN = 180; // köydeki kaynağa giden seferler köy yeniden kurulmadan en az bu kadar önce varmalı
+  // Şahmerdan taktiği (bkz. followUp): sayılar sabit, ayar değil.
+  const TACTIC_RAM = { '307': 1 }; // 1 Şahmerdan: köyün toparlanma süresini uzatır
+  const TACTIC_UNITS = { [IB.HOPLITE]: 30, '305': 12 }; // 30 Hoplit + 12 Havan topu: kalan kaynağı alır
 
   const CFG_DEFAULTS = {
     originId: null,
@@ -46,6 +50,7 @@
     shipCapacity: null,
     followUp: null, // son ek sefer: { key: seviye:toparlanma, count, sentAt }
     followUpGaveUp: null, // bu toparlanmada ek sefere zaman yetmedi
+    tactic: null, // şahmerdan taktiği: { level, stage: 'ram'|'plunder', ramSentAt, ramArrive, plunderAt, cdBefore, count, ... }
   };
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -239,7 +244,8 @@
       for (let lv = 1; lv <= maxLevel; lv++) {
         for (const id of Object.keys(IB.planForLevel(lv).units)) if (!units[id] || units[id].amount === null) unresearched.add(id);
       }
-      for (const id of Object.keys(IB.getFollowUnits())) if (!units[id] || units[id].amount === null) unresearched.add(id);
+      for (const id of Object.keys({ ...IB.getFollowUnits(), ...TACTIC_RAM, ...TACTIC_UNITS }))
+        if (!units[id] || units[id].amount === null) unresearched.add(id);
       if (unresearched.size)
         this.log(
           `Bilgi: ${[...unresearched].map((id) => IB.UNIT_NAMES[id] || id).join(', ')} araştırılmamış görünüyor; kışla basamayabilir, gerekirse elle satın al. Şehirde yeterince olunca saldırı gider.`
@@ -335,6 +341,13 @@
       // Sömürgede mızrakçı varsa kaynak şehre yolla; yollandıysa sonraki tur taze hareket listesiyle başlasın.
       if ((await this.sendSpearmen()).sent) return 15;
 
+      // Şahmerdan taktiği: şahmerdan yolda, ~1 dk sonra arkasından 30 hoplit + 12 havan topu gidecek
+      // (şahmerdanın hareketi bitmeden; aşağıdaki "adada hareketimiz var" beklemesinden önce).
+      if (st.tactic && st.tactic.stage === 'ram') {
+        const wait = await this.tacticAfterRam(snap);
+        if (wait) return wait;
+      }
+
       // Sömürgeye giden/sömürgeden çıkan yağma dışı seferler (kaynak taşıma, mızrakçı konuşlandırma)
       // köyü ilgilendirmez; saldırıyı bekletmez.
       const touchesColony = (m) => [m.origin, m.target].some((c) => c && Number(c.cityId) === Number(cfg.colonyId));
@@ -361,7 +374,7 @@
           st.lastLooted = { level: la.level, at: now };
           this.log(
             `Seviye ${la.level} yağmalandı.` +
-              (bv.resourceTotal > 0 ? ` Köyde ${bv.resourceTotal} kaynak kaldı; köy yıkıkken ek seferlerle alınacak.` : '')
+              (bv.resourceTotal > 0 ? ` Köyde ${bv.resourceTotal} kaynak kaldı; askerler dönünce ek sefer ya da şahmerdan taktiğiyle alınacak.` : '')
           );
           this.save();
         } else if (now - la.sentAt < (la.journey || 600)) {
@@ -534,65 +547,51 @@
       return 60;
     }
 
-    // ---------- Ek seferler (2., 3. …) ----------
-    // Ana saldırının gemisi yetmediyse köyde kaynak kalır. Köy yıkıkken (barbar ordusu yok edilmiş) kalan kaynak,
-    // tablodaki "Ek seferler" askerleriyle alınır; gemi sayısı kalana göre hesaplanır, boşta o kadar yoksa hepsi gider.
-    // Kaynak her seferde oyundan (köy penceresi, arka planda) okunur, kayıt kullanılmaz. Biri dönmeden diğeri
-    // gitmez (barbar adasında hareketimiz varken tick bekler); dönünce köy yeniden okunur ve kaynak bitene kadar
-    // gerektiği kadar ek sefer yapılır, sayı sınırı yoktur.
-    // Güvenlik: ek sefer köy yeniden kurulmadan varmalı (asla barbar ordusuyla savaşmaz) ve arkasından saldırı
-    // gidecekse o saldırının gönderiminden önce dönmüş olmalı. Zaman yetmiyorsa kalan kaynak bırakılır.
-    // Döner: beklenecek saniye; null ise ek sefer yok, ana akış sürer.
+    // ---------- Köyde kalan kaynak: ek seferler ve şahmerdan taktiği ----------
+    // Ana saldırının gemisi yetmediyse köyde kaynak kalır. Köy yıkıkken (barbar ordusu yok edilmiş) kalan kaynak alınır.
+    // Her şey her seferde oyundan okunur (köy penceresi arka planda), kayıt kullanılmaz. Biri dönmeden diğeri gitmez
+    // (barbar adasında hareketimiz varken tick bekler): ana saldırı eve döndükten sonra karar verilir.
+    //  - Ek sefer: kalan kaynak tek seferde (boştaki gemilerle) alınabiliyor ve zaman yetiyorsa tablodaki
+    //    "Ek seferler" askerleri gider. Köy yeniden kurulmadan varmalı, arkasından saldırı gidecekse o saldırının
+    //    gönderiminden önce dönmeli (asla barbar ordusuyla savaşmaz).
+    //  - Şahmerdan taktiği (yüksek seviyeler): gemi tek sefere yetmiyorsa ya da zaman yetmiyorsa önce 1 şahmerdan
+    //    yollanır (köyün toparlanma süresini uzatır), yola çıkmasından ~1 dk sonra 30 hoplit + 12 havan topu kalan
+    //    kaynağın tamamını alacak kadar gemiyle gider. Gemi yetmediyse dönünce sadece bu son tur tekrarlanır.
+    //    Birlik sayıları sabittir (ayar değil).
+    // Döner: beklenecek saniye; null ise sefer yok, ana akış sürer.
     async followUp(snap, bv, nextLevel, limit) {
       const { cfg, st } = this;
       const now = IB.now();
       const left = bv.resourceTotal;
       const key = `${bv.level}:${bv.cooldownEnd}`;
+      if (!bv.cooldownEnd) return null;
+      // Taktik başka bir köy seviyesine aitse (köy yeniden kuruldu) kaydı bırak.
+      if (st.tactic && st.tactic.level !== bv.level) {
+        st.tactic = null;
+        this.save();
+      }
+      if (st.tactic) return this.tacticRound(snap, bv, nextLevel, limit);
+      if (st.followUpGaveUp === key) return null;
       const n = st.followUp && st.followUp.key === key ? st.followUp.count + 1 : 1;
       const label = 'ek sefer';
-      // Bu toparlanma için kalıcı vazgeçme: günlüğe bir kez yazılır, ana akış sürer.
-      const skip = (msg) => {
-        if (st.notified.followUp !== key + msg) {
-          st.notified.followUp = key + msg;
-          this.save();
-          this.log(`Seviye ${bv.level} köyünde ${left} kaynak kaldı; ${msg}`, 'warn');
-        }
-        return null;
-      };
-      if (!bv.cooldownEnd || st.followUpGaveUp === key) return null;
-      const units = IB.getFollowUnits();
-      if (!Object.keys(units).length) return skip('ek sefer askeri tanımlı değil (Seviye tablosu → Ek seferler), alınmayacak.');
 
-      const MARGIN = 180;
+      const queue = G.portQueue(snap.movements, cfg.originId, now);
+      const units = IB.getFollowUnits();
+      if (!Object.keys(units).length) return this.startTactic(snap, bv, queue);
       const weight = await this.unitsWeight(units);
       const speed = await this.loadSpeed();
       const loading = speed ? Math.ceil((weight / speed) * 60) : 0;
-      const queue = G.portQueue(snap.movements, cfg.originId, now);
-      let mainSendAt = null;
-      if (nextLevel <= limit) {
-        const plan = this.plan(nextLevel);
-        if (plan) mainSendAt = bv.cooldownEnd - (await this.sendTiming(snap, await this.unitsWeight(plan.units), bv.cooldownEnd)).lead;
-      }
-      const fits = (journey) => {
-        const arrive = now + queue.wait + loading + journey;
-        if (arrive > bv.cooldownEnd - MARGIN) return false;
-        return mainSendAt === null || arrive + journey + MARGIN <= mainSendAt;
-      };
-      const noTime = `Ek sefer köy yeniden kurulmadan varamaz${mainSendAt !== null ? ' ya da sıradaki saldırıdan önce dönemez' : ''}; alınmayacak.`;
-      const giveUp = () => {
-        st.followUpGaveUp = key; // bu toparlanmada zaman bir daha yetmez: tekrar hesaplanmaz
-        return skip(noTime);
-      };
-      if (!fits(st.journey || cfg.leadMin * 60 + 60)) return giveUp();
+      const mainSendAt = await this.mainSendAt(snap, bv, nextLevel, limit);
+      const fits = (journey) => this.tripFits(now + queue.wait + loading, journey, bv.cooldownEnd, mainSendAt);
+      // Bu köy için ek sefere başlanmadıysa: kalan kaynak tek seferde alınamıyorsa doğrudan şahmerdan taktiği.
+      const started = st.followUp && st.followUp.key === key;
+      const cap0 = st.shipCapacity || 500;
+      const oneTrip = snap.freeTransporters >= Math.ceil((weight + left) / cap0);
+      if (!fits(st.journey || cfg.leadMin * 60 + 60) || (!started && !oneTrip)) return this.startTactic(snap, bv, queue);
 
       // Askerler şehirde mi? Değilse kısa süre sonra tekrar bakılır (zaman yettiği sürece).
-      const home = await G.units(cfg.originId);
-      const missing = {};
-      for (const [id, c] of Object.entries(units)) {
-        const have = (home[id] && home[id].amount) || 0; // araştırılmamışsa 0 (satın alınabilir)
-        if (have < c) missing[id] = c - have;
-      }
-      if (Object.keys(missing).length) {
+      const missing = this.missingAtHome(await G.units(cfg.originId), units);
+      if (missing) {
         this.setStatus(`Seviye ${bv.level} köyünde ${left} kaynak kaldı; ${label} için şehirde ${IB.describeUnits(missing)} eksik, bekleniyor.`);
         if (cfg.autoTrain) this.needStockCheck = true;
         return 300;
@@ -609,18 +608,17 @@
       }
       if (form.shipCapacity) st.shipCapacity = form.shipCapacity;
       if (form.journeyTime) st.journey = form.journeyTime;
-      if (form.journeyTime && !fits(form.journeyTime)) return giveUp();
+      if (form.journeyTime && !fits(form.journeyTime)) return this.startTactic(snap, bv, queue);
 
       const cap = form.shipCapacity || st.shipCapacity || 500;
       const foreign = form.isForeignIsland !== false;
       const troopShips = foreign ? Math.ceil(weight / cap) : 0;
       const need = Math.max(troopShips, Math.ceil(((foreign ? weight : 0) + left) / cap));
       const free = form.freeTransporters !== null ? form.freeTransporters : snap.freeTransporters;
+      if (!started && free < need) return this.startTactic(snap, bv, queue);
       if (free < Math.max(1, troopShips)) {
-        const returning = snap.movements.filter((m) => m.isOwnArmyOrFleet).map((m) => Number(m.eventTime));
-        const next = returning.length ? Math.min(...returning) : now + 300;
         this.setStatus(`Seviye ${bv.level} köyünde ${left} kaynak kaldı; ${label} için gemi bekleniyor (${Math.max(1, troopShips)} gerekli, ${free} boşta).`);
-        return Math.min(300, next - now + 5);
+        return Math.min(300, this.nextReturn(snap) - now + 5);
       }
       const total = Math.min(need, free);
       const lootShips = total - troopShips;
@@ -630,6 +628,228 @@
       this.log(
         `Ek sefer gönderildi (bu köy için ${n}.) → seviye ${bv.level} köyünde kalan ${left} kaynak için ${IB.describeUnits(units)}, ${troopShips} taşıma + ${lootShips} ganimet gemisi` +
           (total < need ? `; gemi yetmedi (${need} gerekli, ${free} boşta), kalanı sonraki sefere` : '') +
+          `, yolculuk ${fmtDur(form.journeyTime || 0)}.`
+      );
+      this.needStockCheck = true;
+      return 60;
+    }
+
+    // Bu toparlanmada kalan kaynaktan vazgeçme: günlüğe bir kez yazılır, ana akış sürer (null döner).
+    followSkip(bv, msg) {
+      const { st } = this;
+      const key = `${bv.level}:${bv.cooldownEnd}`;
+      if (st.notified.followUp !== key + msg) {
+        st.notified.followUp = key + msg;
+        this.save();
+        this.log(`Seviye ${bv.level} köyünde ${bv.resourceTotal} kaynak kaldı; ${msg}`, 'warn');
+      }
+      return null;
+    }
+
+    // Sefer, start anında limandan çıkarsa: köy yeniden kurulmadan (pay bırakarak) varır ve arkasından saldırı
+    // gidecekse o saldırının gönderiminden önce döner mi?
+    tripFits(start, journey, cooldownEnd, mainSendAt) {
+      const arrive = start + journey;
+      if (arrive > cooldownEnd - FOLLOW_MARGIN) return false;
+      return mainSendAt === null || arrive + journey + FOLLOW_MARGIN <= mainSendAt;
+    }
+
+    // Köy bu toparlanmadan sonra kurulunca gidecek ana saldırının gönderim anı (max seviye aşıldıysa null).
+    async mainSendAt(snap, bv, nextLevel, limit) {
+      if (nextLevel > limit) return null;
+      const plan = this.plan(nextLevel);
+      if (!plan) return null;
+      return bv.cooldownEnd - (await this.sendTiming(snap, await this.unitsWeight(plan.units), bv.cooldownEnd)).lead;
+    }
+
+    missingAtHome(home, units) {
+      const missing = {};
+      for (const [id, c] of Object.entries(units)) {
+        const have = (home[id] && home[id].amount) || 0; // araştırılmamışsa 0 (satın alınabilir)
+        if (have < c) missing[id] = c - have;
+      }
+      return Object.keys(missing).length ? missing : null;
+    }
+
+    nextReturn(snap) {
+      const returning = snap.movements.filter((m) => m.isOwnArmyOrFleet).map((m) => Number(m.eventTime));
+      return returning.length ? Math.min(...returning) : IB.now() + 300;
+    }
+
+    // Şahmerdan taktiği, 1. adım: ana saldırı döndü, köyde kaynak kaldı. 1 şahmerdan yollanır.
+    // Şahmerdan köy yeniden kurulmadan varmalı; 30 hoplit + 12 havan topu da şehirde hazır olmalı.
+    async startTactic(snap, bv, queue) {
+      const { cfg, st } = this;
+      const now = IB.now();
+      const left = bv.resourceTotal;
+      const key = `${bv.level}:${bv.cooldownEnd}`;
+      const ramWeight = await this.unitsWeight(TACTIC_RAM);
+      const speed = await this.loadSpeed();
+      const loading = speed ? Math.ceil((ramWeight / speed) * 60) : 0;
+      const ramFits = (journey) => now + queue.wait + loading + journey <= bv.cooldownEnd - FOLLOW_MARGIN;
+      const giveUp = () => {
+        st.followUpGaveUp = key; // bu toparlanmada zaman bir daha yetmez: tekrar hesaplanmaz
+        return this.followSkip(bv, 'şahmerdan köy yeniden kurulmadan varamaz; alınmayacak.');
+      };
+      if (!ramFits(st.journey || cfg.leadMin * 60 + 60)) return giveUp();
+
+      const missing = this.missingAtHome(await G.units(cfg.originId), { ...TACTIC_RAM, ...TACTIC_UNITS });
+      if (missing) {
+        this.setStatus(
+          `Seviye ${bv.level} köyünde ${left} kaynak kaldı; şahmerdan taktiği için şehirde ${IB.describeUnits(missing)} eksik, bekleniyor (şahmerdan ${fmtTime(bv.cooldownEnd - FOLLOW_MARGIN - (st.journey || 0))} öncesi yola çıkmalı).`
+        );
+        if (cfg.autoTrain) this.needStockCheck = true;
+        return 300;
+      }
+
+      await G.changeCity(cfg.originId, snap.selectedCityId);
+      let form;
+      try {
+        form = await G.plunderForm(cfg.targetIslandId);
+      } catch (e) {
+        if (!(e instanceof GameError) || e.kind !== 'noform') throw e;
+        this.setStatus(`Seviye ${bv.level} köyünde ${left} kaynak kaldı; şahmerdan için saldırı formu açılmadı, tekrar denenecek.\n${e.message}`);
+        return 120;
+      }
+      if (form.shipCapacity) st.shipCapacity = form.shipCapacity;
+      if (form.journeyTime) st.journey = form.journeyTime;
+      if (form.journeyTime && !ramFits(form.journeyTime)) return giveUp();
+      const cap = form.shipCapacity || st.shipCapacity || 500;
+      const troopShips = form.isForeignIsland !== false ? Math.ceil(ramWeight / cap) : 0;
+      const free = form.freeTransporters !== null ? form.freeTransporters : snap.freeTransporters;
+      if (free < troopShips) {
+        this.setStatus(`Seviye ${bv.level} köyünde ${left} kaynak kaldı; şahmerdan için gemi bekleniyor (${troopShips} gerekli, ${free} boşta).`);
+        return Math.min(300, this.nextReturn(snap) - now + 5);
+      }
+
+      await G.sendBarbarianAttack({ islandId: cfg.targetIslandId, form, units: { ...TACTIC_RAM }, lootShips: 0 });
+      const departAt = now + queue.wait + loading;
+      const journey = form.journeyTime || st.journey || 0;
+      st.tactic = {
+        level: bv.level,
+        stage: 'ram', // ram: şahmerdan gitti, arkasından ilk sefer bekleniyor; plunder: son tur (tekrarlanabilir)
+        ramSentAt: now,
+        ramArrive: departAt + journey,
+        plunderAt: departAt + IB.rand(60, 90),
+        cdBefore: bv.cooldownEnd,
+        count: 0,
+      };
+      this.save();
+      this.log(
+        `Şahmerdan taktiği: seviye ${bv.level} köyünde ${left} kaynak kaldı (gemi tek sefere yetmiyor ya da ek sefer zamana sığmıyor) → ` +
+          `1 Şahmerdan yollandı (${troopShips} gemi, varış ~${fmtTime(departAt + journey)}). ` +
+          `${fmtTime(st.tactic.plunderAt)} civarı ${IB.describeUnits(TACTIC_UNITS)} kalan kaynak için gidecek.`
+      );
+      this.needStockCheck = true;
+      return st.tactic.plunderAt - now;
+    }
+
+    // Şahmerdan taktiği, 2. adım: şahmerdan yola çıktıktan ~1 dk sonra 30 hoplit + 12 havan topu gider.
+    // tick, barbar adasındaki hareketleri beklemeden önce bunu çağırır (şahmerdan yoldayken). Döner: bekleme ya da null.
+    async tacticAfterRam(snap) {
+      const { cfg, st } = this;
+      const t = st.tactic;
+      const now = IB.now();
+      if (now < t.plunderAt - 5) {
+        this.setStatus(`Şahmerdan yolda (varış ~${fmtTime(t.ramArrive)}); ${IB.describeUnits(TACTIC_UNITS)} ${fmtTime(t.plunderAt)} gönderilecek.`);
+        return t.plunderAt - now;
+      }
+      const bv = await G.barbarianVillage(cfg.targetIslandId);
+      const late = now > t.plunderAt + 900;
+      if (late || bv.level !== t.level || !bv.resourceTotal) {
+        t.stage = 'plunder';
+        this.save();
+        if (late)
+          this.log('Şahmerdandan sonraki sefer zamanında gönderilemedi (bot o sırada çalışmıyordu); hareketler bitince köy yeniden okunup gönderilecek.', 'warn');
+        return null;
+      }
+      return this.sendTacticPlunder(snap, bv, null);
+    }
+
+    // Şahmerdan taktiği, tekrar turları: önceki sefer döndü, köyde hâlâ kaynak var. Şahmerdan tekrar gitmez;
+    // sadece 30 hoplit + 12 havan topu, köy yeniden kurulmadan varabilir ve sıradaki saldırıdan önce dönebilirse.
+    async tacticRound(snap, bv, nextLevel, limit) {
+      const { cfg, st } = this;
+      const t = st.tactic;
+      if (t.stage !== 'plunder') {
+        t.stage = 'plunder';
+        this.save();
+      }
+      if (t.gaveUp) return null;
+      // Taktik canlıda yeni: şahmerdanın toparlanma süresini gerçekten uzatıp uzatmadığı günlüğe bir kez yazılır.
+      if (!t.cdLogged) {
+        t.cdLogged = true;
+        this.save();
+        const diff = bv.cooldownEnd - t.cdBefore;
+        this.log(
+          `Şahmerdan sonrası köyün toparlanma bitişi: önce ${fmtTime(t.cdBefore)}, şimdi ${fmtTime(bv.cooldownEnd)}` +
+            (diff > 0 ? ` (${fmtDur(diff)} uzadı).` : ' (uzamamış görünüyor!).'),
+          diff > 0 ? 'info' : 'warn'
+        );
+      }
+      const now = IB.now();
+      const queue = G.portQueue(snap.movements, cfg.originId, now);
+      const speed = await this.loadSpeed();
+      const loading = speed ? Math.ceil(((await this.unitsWeight(TACTIC_UNITS)) / speed) * 60) : 0;
+      const mainSendAt = await this.mainSendAt(snap, bv, nextLevel, limit);
+      const fits = (journey) => this.tripFits(now + queue.wait + loading, journey, bv.cooldownEnd, mainSendAt);
+      const giveUp = () => {
+        t.gaveUp = true;
+        this.save();
+        return this.followSkip(
+          bv,
+          `şahmerdan taktiğinin tekrar turu (${IB.describeUnits(TACTIC_UNITS)}) köy yeniden kurulmadan varamaz${mainSendAt !== null ? ' ya da sıradaki saldırıdan önce dönemez' : ''}; alınmayacak.`
+        );
+      };
+      if (!fits(st.journey || cfg.leadMin * 60 + 60)) return giveUp();
+      return this.sendTacticPlunder(snap, bv, (journey) => fits(journey) || giveUp());
+    }
+
+    // 30 hoplit + 12 havan topu, köyde kalan kaynağın tamamını alacak kadar gemiyle (boşta o kadar yoksa hepsi).
+    // check: formdaki yolculuk süresiyle yeniden kontrol (false/null dönerse gönderilmez); ilk turda yok.
+    async sendTacticPlunder(snap, bv, check) {
+      const { cfg, st } = this;
+      const t = st.tactic;
+      const now = IB.now();
+      const left = bv.resourceTotal;
+      const missing = this.missingAtHome(await G.units(cfg.originId), TACTIC_UNITS);
+      if (missing) {
+        this.setStatus(`Şahmerdan taktiği: köyde ${left} kaynak kaldı; şehirde ${IB.describeUnits(missing)} eksik, bekleniyor.`);
+        if (cfg.autoTrain) this.needStockCheck = true;
+        return t.stage === 'ram' ? 60 : 300;
+      }
+      await G.changeCity(cfg.originId, snap.selectedCityId);
+      let form;
+      try {
+        form = await G.plunderForm(cfg.targetIslandId);
+      } catch (e) {
+        if (!(e instanceof GameError) || e.kind !== 'noform') throw e;
+        this.setStatus(`Şahmerdan taktiği: köyde ${left} kaynak kaldı; saldırı formu açılmadı, tekrar denenecek.\n${e.message}`);
+        return t.stage === 'ram' ? 60 : 180;
+      }
+      if (form.shipCapacity) st.shipCapacity = form.shipCapacity;
+      if (form.journeyTime) st.journey = form.journeyTime;
+      if (check && form.journeyTime && !check(form.journeyTime)) return null;
+      const weight = await this.unitsWeight(TACTIC_UNITS);
+      const cap = form.shipCapacity || st.shipCapacity || 500;
+      const foreign = form.isForeignIsland !== false;
+      const troopShips = foreign ? Math.ceil(weight / cap) : 0;
+      const need = Math.max(troopShips, Math.ceil(((foreign ? weight : 0) + left) / cap));
+      const free = form.freeTransporters !== null ? form.freeTransporters : snap.freeTransporters;
+      if (free < Math.max(1, troopShips)) {
+        this.setStatus(`Şahmerdan taktiği: köyde ${left} kaynak kaldı; gemi bekleniyor (${Math.max(1, troopShips)} gerekli, ${free} boşta).`);
+        return Math.min(t.stage === 'ram' ? 60 : 300, this.nextReturn(snap) - now + 5);
+      }
+      const total = Math.min(need, free);
+      const lootShips = total - troopShips;
+      await G.sendBarbarianAttack({ islandId: cfg.targetIslandId, form, units: { ...TACTIC_UNITS }, lootShips });
+      t.stage = 'plunder';
+      t.count = (t.count || 0) + 1;
+      t.lastAt = now;
+      this.save();
+      this.log(
+        `Şahmerdan taktiği ${t.count}. tur → seviye ${bv.level} köyünde kalan ${left} kaynak için ${IB.describeUnits(TACTIC_UNITS)}, ${troopShips} taşıma + ${lootShips} ganimet gemisi` +
+          (total < need ? `; gemi yetmedi (${need} gerekli, ${free} boşta), dönünce bu tur tekrarlanacak` : '') +
           `, yolculuk ${fmtDur(form.journeyTime || 0)}.`
       );
       this.needStockCheck = true;
@@ -969,8 +1189,10 @@
         ranges.push(`R${r.id} sv ${p.from}${p.to > p.from ? '-' + p.to : ''}`);
       }
       // Ek sefer askerleri de şehirde hazır olmalı; ek sefer sıradaki saldırıdan önce döndüğü için toplanmaz.
+      // Şahmerdan taktiğinin askerleri (1 şahmerdan, 30 hoplit, 12 havan topu) de aynı şekilde hazır tutulur.
       if (ranges.length) {
-        for (const [id, n] of Object.entries(IB.getFollowUnits())) for (const t of tiers) t[id] = Math.max(t[id] || 0, n);
+        for (const set of [IB.getFollowUnits(), TACTIC_RAM, TACTIC_UNITS])
+          for (const [id, n] of Object.entries(set)) for (const t of tiers) t[id] = Math.max(t[id] || 0, n);
       }
       const need = tiers[tiers.length - 1];
       if (!Object.keys(need).length) return;

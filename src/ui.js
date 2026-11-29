@@ -90,7 +90,7 @@
 
   const $ = (id) => root.getElementById(id);
   let liveTick = () => {}; // canlı satır (bkz. IB.live.attach); render sonrası geri sayımları hemen doldurur
-  const FIELDS = ['originId', 'colonyId', 'maxLevel', 'leadMin', 'autoTrain', 'sendSpearmen'];
+  const FIELDS = ['originId', 'colonyId', 'maxLevel', 'leadMin', 'autoTrain', 'sendSpearmen', 'buildPorts'];
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -121,6 +121,7 @@
           <label>Erken gönderim (dk) <input type="number" data-f="leadMin" min="0" max="30"></label>
           <label class="chk"><input type="checkbox" data-f="autoTrain"> Eksik askeri otomatik bas</label>
           <label class="chk"><input type="checkbox" data-f="sendSpearmen"> Sömürgedeki mızrakçıları kaynak şehre yolla</label>
+          <label class="chk"><input type="checkbox" data-f="buildPorts"> Sömürgede odun yettikçe ticaret limanı kur/yükselt (iki liman eşit)</label>
         </div>
         <div class="summary" data-k="summary"></div>
         <div class="status" data-k="status"></div>
@@ -173,6 +174,7 @@
           leadMin: Number(v.leadMin) || 0,
           autoTrain: v.autoTrain,
           sendSpearmen: v.sendSpearmen,
+          buildPorts: v.buildPorts,
         });
         r.st.nextAt = 0; // yeni ayar hemen doğrulansın
         if (!r.configured) r.st.status = 'Bekliyor';

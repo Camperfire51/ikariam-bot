@@ -242,6 +242,36 @@
       return r.errors;
     };
 
+    // Boş arsada kurulabilecek binalar: oyunun arsa ekranı (view=buildingGround) okunur. Her binanın "kur" bağlantısı
+    // (onclick/href içinde function=build) ve bağlı olduğu <li> sınıfı (örn. "building port") döner.
+    // raw: tanınmazsa günlüğe yazmak için ekranın kısa metni.
+    G.buildingGround = async (cityId, position) => {
+      const r = await request({ view: 'buildingGround', cityId, position, backgroundView: 'city', currentCityId: cityId });
+      const html = r.html || '';
+      const doc = IB.parseHtml(html);
+      const out = [];
+      for (const el of doc.querySelectorAll('[onclick*="function=build"], [href*="function=build"]')) {
+        const src = (el.getAttribute('onclick') || '') + ' ' + (el.getAttribute('href') || '');
+        const m = src.replace(/&amp;/g, '&').match(/\??([^'"\s]*function=build[^'"\s]*)/);
+        if (!m) continue;
+        const params = Object.fromEntries(new URLSearchParams(m[1].replace(/^[^?]*\?/, '')));
+        delete params.actionRequest;
+        delete params.ajax;
+        const li = el.closest('li') || el;
+        out.push({ classes: `${li.className || ''} ${el.className || ''}`.split(/\s+/).filter(Boolean), params });
+      }
+      return { options: out, raw: IB.stripTags(html).replace(/\s+/g, ' ').slice(0, 400), errors: r.errors };
+    };
+
+    // Boş arsaya bina kurar (arsa ekranındaki bağlantının gönderdiği istek). Oyunun hataları döner.
+    G.constructBuilding = async ({ cityId, position, params }) => {
+      const r = await request(
+        { ...params, cityId, position, backgroundView: 'city', currentCityId: cityId, templateView: 'buildingGround' },
+        { post: true }
+      );
+      return r.errors;
+    };
+
     // ---------- Hareket filtreleri ----------
 
     // Barbarların bize saldırısı: kaynak bir oyuncu şehri değil, barbar köyüdür. Oyun bunu da düşman hareketi

@@ -20,6 +20,7 @@
   const MAX_WAIT_SEC = 1800;
   const AHEAD_ROUNDS = 3; // asker havuzu: sıradaki saldırı dahil bu kadar turun askeri, tur başına bir kışla emriyle basılır
   const QUEUE_MAX = 3; // kışla kuyruğu en fazla 3 emir alır
+  const MAX_PORTS = 2; // bir şehirde en fazla 2 ticaret limanı olur
   const FOLLOW_MARGIN = 180; // köydeki kaynağa giden seferler köy yeniden kurulmadan en az bu kadar önce varmalı
   // Şahmerdan taktiği (bkz. followUp): sayılar sabit, ayar değil.
   const TACTIC_RAM = { '307': 1 }; // 1 Şahmerdan: köyün toparlanma süresini uzatır
@@ -36,6 +37,7 @@
     leadMin: 8,
     autoTrain: true,
     sendSpearmen: true, // sömürgede basılan mızrakçıların hepsi kaynak şehre yollanır
+    buildPorts: true, // sömürgede odun yettikçe ticaret limanları kurulur/yükseltilir (dengeli, 1-1)
   };
 
   const ST_DEFAULTS = {
@@ -333,6 +335,22 @@
     // Bir sonraki tura kadar beklenecek saniyeyi döndürür.
 
     async tick(snap, ids) {
+      // Sömürgedeki limanlar saldırı akışından bağımsızdır; sorun çıkarsa saldırıyı engellemez.
+      let portNext = null;
+      if (ids.has(Number(this.cfg.colonyId))) {
+        try {
+          portNext = await this.buildPorts();
+        } catch (e) {
+          if (!(e instanceof GameError) || (e.kind !== 'game' && e.kind !== 'noform')) throw e;
+          this.portSay(`Sömürgede liman işi yapılamadı: ${e.message} 30 dk sonra tekrar denenecek.`, 'warn');
+          this._portAt = Date.now() + 1800000;
+        }
+      }
+      const wait = await this.attackTick(snap, ids);
+      return portNext ? Math.min(wait, Math.max(10, (portNext - Date.now()) / 1000)) : wait;
+    }
+
+    async attackTick(snap, ids) {
       const { cfg, st } = this;
       const now = IB.now();
       if (!ids.has(Number(cfg.colonyId)))
@@ -881,6 +899,100 @@
       return { lead, loading, wait: queue.wait, journey, speed, weight, desc };
     }
 
+    // ---------- Sömürgedeki ticaret limanları ----------
+    // Sömürgede, şehirdeki odun (malzeme) yettiği sürece ticaret limanı kurulur ve yükseltilir. İki liman dengeli
+    // büyür (1-1; örn. 2 adet 2. seviye, 1 adet 4. seviyeden iyidir): her seferinde seviyesi en düşük olan bir seviye
+    // yükseltilir; ikinci liman yoksa boş deniz arsasına önce o kurulur. Şehirde inşaat varsa bitişi beklenir;
+    // malzeme yetmiyorsa 20-40 dk sonra tekrar bakılır. Her emirden sonra şehir tekrar okunup inşaatın başladığı
+    // doğrulanır. Döner: bir sonraki liman kontrolünün zamanı (ms) ya da null (kapalı).
+    portSay(msg, level = 'info') {
+      if (this._portMsg === msg) return;
+      this._portMsg = msg;
+      this.log(msg, level);
+    }
+
+    async buildPorts() {
+      const { cfg } = this;
+      if (!cfg.buildPorts) return null;
+      if (this._portColony !== cfg.colonyId) {
+        this._portColony = cfg.colonyId;
+        this._portAt = 0;
+        this._portMsg = null;
+      }
+      if (Date.now() < (this._portAt || 0)) return this._portAt;
+      const later = (sec) => (this._portAt = Date.now() + sec * 1000);
+      const untilDone = (c) => {
+        const left = c.constructionEnd - Date.now() / 1000;
+        return (left > 0 ? left : 300) + IB.rand(15, 45);
+      };
+      const cityId = Number(cfg.colonyId);
+      const city = await G.city(cityId);
+      if (city.busy) return later(untilDone(city));
+
+      const ports = city.positions.filter((p) => G.buildingKey(p) === 'port').slice(0, MAX_PORTS);
+      const slots =
+        ports.length < MAX_PORTS
+          ? city.positions.filter((p) => /buildingGround/.test(p.building) && (/sea/.test(p.building) || ((p.index === 1 || p.index === 2) && !/land/.test(p.building))))
+          : [];
+      const lowest = ports.reduce((a, p) => (!a || p.level < a.level ? p : a), null);
+      const wait = () => later(IB.rand(1200, 2400));
+      let label;
+      let index;
+      if (slots.length && (!lowest || lowest.level > 0)) {
+        // Yeni liman: arsa ekranında liman seçeneği olan ilk boş deniz arsası.
+        let opt = null;
+        let raw = '';
+        for (const s of slots) {
+          const g = await G.buildingGround(cityId, s.index);
+          opt = g.options.find((o) => o.classes.includes('port'));
+          raw = raw || g.raw;
+          if (opt) {
+            index = s.index;
+            break;
+          }
+        }
+        if (!opt) {
+          this.portSay(
+            `Sömürgede (${cfg.colonyName}) boş arsada ticaret limanı kurulamıyor (odun yetmiyor olabilir); 20-40 dk sonra tekrar bakılacak. Arsa ekranı: ${raw}`,
+            'warn'
+          );
+          return wait();
+        }
+        label = `yeni ticaret limanı (yer ${index})`;
+        const errors = await G.constructBuilding({ cityId, position: index, params: opt.params });
+        if (errors.length) {
+          this.portSay(`Sömürgede ${label} kurulamadı: ${errors.join(' / ')}. 20-40 dk sonra tekrar denenecek.`, 'warn');
+          return wait();
+        }
+      } else if (lowest) {
+        index = lowest.index;
+        label = `ticaret limanı (yer ${index}) seviye ${lowest.level} → ${lowest.level + 1}`;
+        if (lowest.canUpgrade === false) {
+          this.portSay(`Sömürgede ${label}: odun/malzeme yetmiyor, 20-40 dk sonra tekrar bakılacak.`);
+          return wait();
+        }
+        const errors = await G.upgradeBuilding({ cityId, position: index, level: lowest.level, building: 'port' });
+        if (errors.length) {
+          this.portSay(`Sömürgede ${label} yapılamadı: ${errors.join(' / ')}. 20-40 dk sonra tekrar denenecek.`, 'warn');
+          return wait();
+        }
+      } else {
+        this.portSay(`Sömürgede (${cfg.colonyName}) liman yok ve boş deniz arsası bulunamadı; liman kurulamıyor. Okunan binalar: ${G.buildingNames(city)}`, 'warn');
+        return later(IB.rand(3600, 5400));
+      }
+
+      // Oyun hata vermeden reddedebilir: şehri tekrar okuyup inşaatın başladığını doğrula.
+      const after = await G.city(cityId);
+      const ap = after.positions[index];
+      if (ap && ap.isBusy) {
+        this._portMsg = null;
+        this.log(`Sömürgede ${label} inşaatı başladı.`);
+        return later(untilDone(after));
+      }
+      this.portSay(`Sömürgede ${label}: oyun kabul etmedi (büyük ihtimalle odun yetmiyor), 20-40 dk sonra tekrar bakılacak.`);
+      return wait();
+    }
+
     // ---------- Sömürgedeki mızrakçılar ----------
     // Sömürgede ne kadar mızrakçı basılmışsa hepsi kaynak şehre konuşlandırılır. Başka hiçbir şey yapılmaz.
     // 30-50 dk'da bir bakılır. Gemi yetmezse ya da oyun reddederse rotasyon durmaz, sonra tekrar denenir.
@@ -1077,7 +1189,7 @@
     add() {
       const last = this.rotations[this.rotations.length - 1];
       const cfg = last
-        ? { ...CFG_DEFAULTS, maxLevel: last.cfg.maxLevel, leadMin: last.cfg.leadMin, autoTrain: last.cfg.autoTrain, sendSpearmen: last.cfg.sendSpearmen, originId: last.cfg.originId }
+        ? { ...CFG_DEFAULTS, maxLevel: last.cfg.maxLevel, leadMin: last.cfg.leadMin, autoTrain: last.cfg.autoTrain, sendSpearmen: last.cfg.sendSpearmen, buildPorts: last.cfg.buildPorts, originId: last.cfg.originId }
         : clone(CFG_DEFAULTS);
       // Silinen rotasyonların numaraları yeniden kullanılır: en küçük boş numara verilir.
       let id = 1;

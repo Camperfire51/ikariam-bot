@@ -48,6 +48,11 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   uzatır), 60-90 sn sonra 30 hoplit + 12 havan topu (sayılar sabit, kullanıcı isteği), gemi yetmezse son tur tekrarlanır.
   Doğrulanmamış: yalnız şahmerdanla yağma gönderilebiliyor mu, toparlanma bitişi gerçekten uzuyor mu (ilk tekrar turunda
   günlüğe "önce/şimdi" yazılır). Sorun çıkarsa Günlük dökümünü iste.
+- **Sömürgede liman kurma canlıda henüz doğrulanmadı** (`buildPorts` in `src/rotation.js`, `G.buildingGround`/
+  `G.constructBuilding` in `src/game.js`). Yükseltme inşaat botuyla aynı istek (`G.upgradeBuilding`). Yeni liman:
+  view=buildingGround ekranında `function=build` içeren bağlantı aranır, `<li>` sınıfında `port` olanın parametreleri
+  POST edilir. Boş deniz arsası: bina sınıfında `buildingGround` + `sea` ya da yer 1/2. Liman seçeneği bulunamazsa
+  günlüğe arsa ekranının metni yazılır.
 - **Deney botu canlıda henüz doğrulanmadı.** Deney isteği, bir arkadaşın Günlük dökümündeki gerçek HTML'den kuruldu:
   akademide `form#accelResearchForm` (action=CityScreen, function=buyResearch, useAthenasScroll, payWithAmbrosia,
   cityId, position), içinde iki `.experiment` kutusu; `conductExperiment(0)` = "Deney yap" (kristal),

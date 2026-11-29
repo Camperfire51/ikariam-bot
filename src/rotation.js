@@ -25,6 +25,9 @@
   // Şahmerdan taktiği (bkz. followUp): sayılar sabit, ayar değil.
   const TACTIC_RAM = { '307': 1 }; // 1 Şahmerdan: köyün toparlanma süresini uzatır
   const TACTIC_UNITS = { [IB.HOPLITE]: 30, '305': 12 }; // 30 Hoplit + 12 Havan topu: kalan kaynağı alır
+  // Yan adaya yolculuk süresi oyunun saldırı formundan okunur; form henüz hiç açılmadıysa bu değer kullanılır
+  // (barbar sömürgesi yan adada, yolculuk en fazla ~13 dk).
+  const JOURNEY_DEFAULT = 13 * 60;
 
   const CFG_DEFAULTS = {
     originId: null,
@@ -34,7 +37,6 @@
     targetIslandId: null,
     targetIslandName: null,
     maxLevel: 12,
-    leadMin: 8,
     autoTrain: true,
     sendSpearmen: true, // sömürgede basılan mızrakçıların hepsi kaynak şehre yollanır
     buildPorts: true, // sömürgede odun yettikçe ticaret limanları kurulur/yükseltilir (dengeli, 1-1)
@@ -50,6 +52,9 @@
     error: null, // son hata (giderilene kadar); aynı hata günlüğe bir kez yazılır
     journey: null,
     shipCapacity: null,
+    // Oyunda ölçülen yükleme (bkz. learnLoading): { originId, perMin: ağırlık / gerçek süre (dk başına),
+    // factor: gerçek süre / liman ekranından hesaplanan, weight, sec, at }. Her ana saldırıdan sonra yeniden ölçülür.
+    loadLearned: null,
     followUp: null, // son ek sefer: { key: seviye:toparlanma, count, sentAt }
     followUpGaveUp: null, // bu toparlanmada ek sefere zaman yetmedi
     tactic: null, // şahmerdan taktiği: { level, stage: 'ram'|'plunder', ramSentAt, ramArrive, plunderAt, cdBefore, count, ... }
@@ -143,7 +148,7 @@
     // Kullanıcının kartta değiştirebildiği ayarlar; değişince ayarlar yeniden doğrulanır.
     cfgKey() {
       const c = this.cfg;
-      return [Number(c.originId), Number(c.colonyId), Number(c.maxLevel), Number(c.leadMin), !!c.autoTrain, !!c.sendSpearmen].join('|');
+      return [Number(c.originId), Number(c.colonyId), Number(c.maxLevel), !!c.autoTrain, !!c.sendSpearmen].join('|');
     }
 
     // Ayarlar bu sekmede doğrulandı mı (sayfa açılınca her rotasyon bir kez, oyundan taze okunarak doğrulanır).
@@ -263,8 +268,6 @@
         targetIslandId: colony.islandId,
         targetIslandName: `${colony.islandName} [${colony.x}:${colony.y}]`,
         maxLevel,
-        // 0 geçerli bir değer (erken gönderim yok); sadece boş/geçersiz girişte varsayılan kullanılır.
-        leadMin: input.leadMin !== '' && Number.isFinite(Number(input.leadMin)) ? Math.max(0, Math.min(30, Number(input.leadMin))) : 8,
         autoTrain: !!input.autoTrain,
         sendSpearmen: !!input.sendSpearmen,
       };
@@ -311,6 +314,29 @@
       let weight = 0;
       for (const [id, n] of Object.entries(units)) weight += n * (await G.unitInfo(id, this.cfg.originId)).weight;
       return weight;
+    }
+
+    // Yolculuk: en son açılan saldırı formunda oyunun verdiği süre; form hiç açılmadıysa ~13 dk.
+    journeyGuess() {
+      return this.st.journey || JOURNEY_DEFAULT;
+    }
+
+    // Askerlerin limanda yüklenme süresi (sn). Öncelik oyunda ölçülen değerdedir (bkz. learnLoading):
+    //  - ölçüm + liman hızı: liman ekranından hesaplanan süre, ölçülen gerçek/hesap oranıyla düzeltilir
+    //    (liman yükseltilince hemen yansır, hesaptaki sistematik fark da düzelir);
+    //  - sadece ölçüm: ölçülen hız (ağırlık / gerçek süre);
+    //  - sadece liman hızı: liman ekranındaki toplam yükleme hızı;
+    //  - hiçbiri yoksa bilinmiyor: 0 sayılır (geç varılır, erken değil); o tur gönderilince oyundan ölçülüp öğrenilir.
+    async loadingFor(weight) {
+      const speed = await this.loadSpeed(); // kaynak/dakika, liman ekranından
+      const L = this.st.loadLearned && Number(this.st.loadLearned.originId) === Number(this.cfg.originId) ? this.st.loadLearned : null;
+      const base = speed ? (weight / speed) * 60 : null;
+      if (!weight) return { sec: 0, speed, src: 'yük yok' };
+      if (L && L.factor && base !== null)
+        return { sec: Math.ceil(base * L.factor), speed, src: `oyunda ölçülen; liman hesabı ×${L.factor.toFixed(2)}` };
+      if (L && L.perMin) return { sec: Math.ceil((weight / L.perMin) * 60), speed, src: `oyunda ölçülen; dk başına ${Math.round(L.perMin)} yük` };
+      if (base !== null) return { sec: Math.ceil(base), speed, src: `liman ekranından; ${weight} yük / dk başına ${speed}` };
+      return { sec: 0, speed, src: 'bilinmiyor; bu gönderimden sonra oyundan ölçülecek' };
     }
 
     // ---------- Köyün güncel durumu (oyundan) ----------
@@ -451,8 +477,8 @@
 
       const weight = await this.unitsWeight(plan.units);
 
-      // Erken gönderim: askerler köy toparlandıktan hemen sonra (rastgele 30-90 sn) varacak şekilde yola çıkar.
-      // Gönderimden varışa geçen süre = limandaki sıra + bizim yüklememiz + yolculuk.
+      // Erken gönderim (otomatik, ayarı yok): askerler köy toparlandıktan hemen sonra (rastgele 30-90 sn) varacak
+      // şekilde yola çıkar. Gönderimden varışa geçen süre = limandaki sıra + bizim yüklememiz + yolculuk (bkz. sendTiming).
       let sendAt = now;
       let timing = null;
       if (destroyed) {
@@ -541,6 +567,9 @@
       const short = free < ships.need;
 
       const sent = { ...plan.units };
+      // Yükleme ölçümü için: gönderimden hemen önce limandaki sıranın bitişi ve tahmin edilen yükleme.
+      const queueEnd = IB.now() + G.portQueue(snap.movements, cfg.originId, IB.now()).wait;
+      const loadEst = timing ? { sec: timing.loading, src: timing.src } : await this.loadingFor(weight);
       await G.sendBarbarianAttack({
         islandId: cfg.targetIslandId,
         form,
@@ -562,7 +591,7 @@
       this.save();
       this.log('Saldırı gönderildi → ' + desc);
       this.needStockCheck = true;
-      await this.checkLoading(timing);
+      if (troopShips > 0) await this.learnLoading(weight, queueEnd, loadEst);
       return 60;
     }
 
@@ -598,15 +627,14 @@
       const units = IB.getFollowUnits();
       const noUnits = !Object.keys(units).length;
       const weight = noUnits ? 0 : await this.unitsWeight(units);
-      const speed = await this.loadSpeed();
-      const loading = speed ? Math.ceil((weight / speed) * 60) : 0;
+      const loading = (await this.loadingFor(weight)).sec;
       const mainSendAt = await this.mainSendAt(snap, bv, nextLevel, limit);
       const fits = (journey) => this.tripFits(now + queue.wait + loading, journey, bv.cooldownEnd, mainSendAt);
       // Bu köy için ek sefere başlanmadıysa: kalan kaynak tek seferde alınamıyorsa doğrudan şahmerdan taktiği.
       const started = st.followUp && st.followUp.key === key;
       const cap0 = st.shipCapacity || 500;
       const oneTrip = snap.freeTransporters >= Math.ceil((weight + left) / cap0);
-      if (!fits(st.journey || cfg.leadMin * 60 + 60) || (!started && !oneTrip)) return this.startTactic(snap, bv, queue);
+      if (!fits(this.journeyGuess()) || (!started && !oneTrip)) return this.startTactic(snap, bv, queue);
       if (noUnits) {
         st.followUpGaveUp = key;
         return this.followSkip(bv, '"Ek seferler" bölümünde birim yok; ek sefer yapılmaz.');
@@ -707,8 +735,7 @@
       const left = bv.resourceTotal;
       const key = `${bv.level}:${bv.cooldownEnd}`;
       const ramWeight = await this.unitsWeight(TACTIC_RAM);
-      const speed = await this.loadSpeed();
-      const loading = speed ? Math.ceil((ramWeight / speed) * 60) : 0;
+      const loading = (await this.loadingFor(ramWeight)).sec;
       const ramFits = (journey) => now + queue.wait + loading + journey <= bv.cooldownEnd - FOLLOW_MARGIN;
       const giveUp = () => {
         st.followUpGaveUp = key; // bu toparlanmada zaman bir daha yetmez: tekrar hesaplanmaz
@@ -719,7 +746,7 @@
         st.followUpGaveUp = key;
         return this.followSkip(bv, `bu seviye için şahmerdan zaten gönderildi (seviye başına 1 kez); tekrar gönderilmez.`);
       }
-      if (!ramFits(st.journey || cfg.leadMin * 60 + 60)) return giveUp();
+      if (!ramFits(this.journeyGuess())) return giveUp();
 
       const missing = this.missingAtHome(await G.units(cfg.originId), { ...TACTIC_RAM, ...TACTIC_UNITS });
       if (missing) {
@@ -818,8 +845,7 @@
       }
       const now = IB.now();
       const queue = G.portQueue(snap.movements, cfg.originId, now);
-      const speed = await this.loadSpeed();
-      const loading = speed ? Math.ceil(((await this.unitsWeight(TACTIC_UNITS)) / speed) * 60) : 0;
+      const loading = (await this.loadingFor(await this.unitsWeight(TACTIC_UNITS))).sec;
       const mainSendAt = await this.mainSendAt(snap, bv, nextLevel, limit);
       const fits = (journey) => this.tripFits(now + queue.wait + loading, journey, bv.cooldownEnd, mainSendAt);
       const giveUp = () => {
@@ -830,7 +856,7 @@
           `şahmerdan taktiğinin tekrar turu (${IB.describeUnits(TACTIC_UNITS)}) köy yeniden kurulmadan varamaz${mainSendAt !== null ? ' ya da sıradaki saldırıdan önce dönemez' : ''}; alınmayacak.`
         );
       };
-      if (!fits(st.journey || cfg.leadMin * 60 + 60)) return giveUp();
+      if (!fits(this.journeyGuess())) return giveUp();
       return this.sendTacticPlunder(snap, bv, (journey) => fits(journey) || giveUp());
     }
 
@@ -885,29 +911,29 @@
       return 60;
     }
 
-    // Gönderim zamanlaması. Hepsi oyundan okunur:
-    //  - yolculuk: saldırı formunun hesapladığı süre (formu en son açtığımızda okunan değer)
-    //  - yükleme: askerlerin toplam ağırlığı / limanın toplam yükleme hızı (liman seviyeleri ve bonuslar dahil)
+    // Gönderim zamanlaması. Hepsi oyundan okunur, ayarı yoktur:
+    //  - toparlanma bitişi: köyün bir üst seviyede yeniden kurulacağı an (barbar köyü penceresi)
+    //  - yolculuk: saldırı formunun hesapladığı süre (form hiç açılmadıysa ~13 dk)
+    //  - yükleme: askerlerin limanda yüklenme süresi; oyunda ölçülen değer öncelikli (bkz. loadingFor)
     //  - liman sırası: kaynak şehrin limanında yüklenmekte olan kendi seferlerimizin kalan süresi
-    // Erken gönderim ayarı yolculuk kısmının üst sınırıdır; yükleme ve sıra süresi bunun üstüne eklenir.
-    // Varış, köyün toparlanmasından rastgele 30-90 sn sonraya denk getirilir.
+    // Gönderim = toparlanma bitişi − (sıra + yükleme + yolculuk) + rastgele 30-90 sn: varış köy kurulduktan hemen sonra.
     async sendTiming(snap, weight, cooldownEnd) {
       const { cfg, st } = this;
       const now = IB.now();
-      const speed = await this.loadSpeed(); // kaynak/dakika
-      const loading = speed ? Math.ceil((weight / speed) * 60) : 0;
+      const load = await this.loadingFor(weight);
+      const loading = load.sec;
       const queue = G.portQueue(snap.movements, cfg.originId, now);
-      const journey = st.journey || cfg.leadMin * 60 + 60;
+      const journey = this.journeyGuess();
       // Aynı toparlanma için rastgele pay bir kez seçilir; her kontrolde değişmez.
       if (!this._margin || this._margin.key !== cooldownEnd) this._margin = { key: cooldownEnd, sec: IB.rand(30, 90) };
       const margin = this._margin.sec;
-      const travelLead = Math.min(cfg.leadMin * 60, Math.max(0, journey - margin));
-      const lead = queue.wait + loading + travelLead;
+      const lead = queue.wait + loading + Math.max(0, journey - margin);
       const desc =
-        `Zamanlama: yolculuk ${fmtDur(journey)}, yükleme ${speed ? fmtDur(loading) + ` (${weight} yük / ${speed} dk başına)` : 'bilinmiyor (liman okunamadı)'}` +
+        `Zamanlama: köy ${fmtTime(cooldownEnd)} kurulacak; yolculuk ${fmtDur(journey)}${st.journey ? '' : ' (tahmin, form henüz açılmadı)'}, ` +
+        `yükleme ${fmtDur(loading)} (${load.src})` +
         (queue.count ? `, limanda sıradaki ${queue.count} sefer ${fmtDur(queue.wait)}` : '') +
         `, varış toparlanmadan ${fmtDur(journey + loading + queue.wait - lead)} sonra.`;
-      return { lead, loading, wait: queue.wait, journey, speed, weight, desc };
+      return { lead, loading, wait: queue.wait, journey, speed: load.speed, src: load.src, weight, desc };
     }
 
     // ---------- Sömürgedeki ticaret limanları ----------
@@ -1045,18 +1071,33 @@
       return { sent: true, left };
     }
 
-    // Gönderimden hemen sonra oyundaki yükleme bitişini tahminle karşılaştırır (günlüğe yazar).
-    async checkLoading(timing) {
-      if (!timing) return;
+    // Gönderimden hemen sonra askerlerin yükleme süresini oyundan ölçer ve öğrenir: limandaki sıranın yeni bitişi
+    // (hareket listesinde yüklenen filonun bitişi) − gönderimden hemen önceki bitişi = bizim yüklememiz.
+    // Sonraki gönderimlerin zamanı bu ölçümle hesaplanır (bkz. loadingFor). Ölçüm her ana saldırıda tazelenir.
+    // queueEnd: gönderimden hemen önce limandaki sıranın bitişi (unix sn); est: gönderimdeki tahmin (loadingFor).
+    async learnLoading(weight, queueEnd, est) {
+      const { cfg, st } = this;
+      if (!weight) return;
       try {
+        const snap = await G.snapshot(cfg.originId);
         const now = IB.now();
-        const snap = await G.snapshot(this.cfg.originId);
-        const q = G.portQueue(snap.movements, this.cfg.originId, now);
-        const expected = timing.wait + timing.loading;
+        const q = G.portQueue(snap.movements, cfg.originId, now);
+        const sec = Math.round(now + q.wait - Math.max(queueEnd, now - 10));
+        if (!q.count || sec < 5) {
+          this.log(`Yükleme süresi ölçülemedi (limanda yüklenen filo görünmüyor); tahmin ${fmtDur(est.sec)} (${est.src}) kullanılmaya devam edecek.`, 'warn');
+          return;
+        }
+        const speed = await this.loadSpeed();
+        const base = speed ? (weight / speed) * 60 : null;
+        const first = !st.loadLearned || Number(st.loadLearned.originId) !== Number(cfg.originId);
+        st.loadLearned = { originId: cfg.originId, perMin: (weight / sec) * 60, factor: base ? sec / base : null, weight, sec, at: now };
+        this.save();
+        const off = Math.abs(sec - est.sec) > 60;
         this.log(
-          `Limanda yükleme: tahmin ${fmtDur(expected)}, oyunda ${fmtDur(q.wait)}.` +
-            (Math.abs(q.wait - expected) > 60 ? ' Fark 1 dakikadan büyük; hesap gözden geçirilmeli.' : ''),
-          Math.abs(q.wait - expected) > 60 ? 'warn' : 'info'
+          `Limanda yükleme oyunda ölçüldü: ${weight} yük ${fmtDur(sec)} (tahmin ${fmtDur(est.sec)}: ${est.src}). ` +
+            (first ? 'Öğrenildi' : 'Ölçüm tazelendi') +
+            '; sonraki gönderimler köy kurulmadan bu kadar erken de yola çıkar.',
+          off && !first ? 'warn' : 'info'
         );
       } catch (e) {}
     }
@@ -1200,7 +1241,7 @@
     add() {
       const last = this.rotations[this.rotations.length - 1];
       const cfg = last
-        ? { ...CFG_DEFAULTS, maxLevel: last.cfg.maxLevel, leadMin: last.cfg.leadMin, autoTrain: last.cfg.autoTrain, sendSpearmen: last.cfg.sendSpearmen, buildPorts: last.cfg.buildPorts, originId: last.cfg.originId }
+        ? { ...CFG_DEFAULTS, maxLevel: last.cfg.maxLevel, autoTrain: last.cfg.autoTrain, sendSpearmen: last.cfg.sendSpearmen, buildPorts: last.cfg.buildPorts, originId: last.cfg.originId }
         : clone(CFG_DEFAULTS);
       // Silinen rotasyonların numaraları yeniden kullanılır: en küçük boş numara verilir.
       let id = 1;

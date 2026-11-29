@@ -90,7 +90,7 @@
 
   const $ = (id) => root.getElementById(id);
   let liveTick = () => {}; // canlı satır (bkz. IB.live.attach); render sonrası geri sayımları hemen doldurur
-  const FIELDS = ['originId', 'colonyId', 'maxLevel', 'leadMin', 'autoTrain', 'sendSpearmen', 'buildPorts'];
+  const FIELDS = ['originId', 'colonyId', 'maxLevel', 'autoTrain', 'sendSpearmen', 'buildPorts'];
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -118,7 +118,6 @@
           <label>Kaynak şehir <select data-f="originId">${opts}</select></label>
           <label>Barbar sömürgesi <select data-f="colonyId">${opts}</select></label>
           <label>Max barbar seviyesi <input type="number" data-f="maxLevel" min="1" max="${IB.maxTableLevel()}"></label>
-          <label>Erken gönderim (dk) <input type="number" data-f="leadMin" min="0" max="30"></label>
           <label class="chk"><input type="checkbox" data-f="autoTrain"> Eksik askeri otomatik bas</label>
           <label class="chk"><input type="checkbox" data-f="sendSpearmen"> Sömürgedeki mızrakçıları kaynak şehre yolla</label>
           <label class="chk"><input type="checkbox" data-f="buildPorts"> Sömürgede odun yettikçe ticaret limanı kur/yükselt (iki liman eşit)</label>
@@ -171,7 +170,6 @@
           originId,
           colonyId,
           maxLevel: Number(v.maxLevel) || r.cfg.maxLevel,
-          leadMin: Number(v.leadMin) || 0,
           autoTrain: v.autoTrain,
           sendSpearmen: v.sendSpearmen,
           buildPorts: v.buildPorts,

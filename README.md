@@ -27,6 +27,7 @@ Her panelin başlığının hemen altında, panel kapalıyken de görünen bir s
 Her değişiklik bittiğinde doğrudan yayınlanır: `node release.js "ne değişti"` (ya da `YAYINLA.cmd`'ye çift tıkla). `version.json` yeni sürüm numarası ve `manifest.json`'daki dosya listesiyle yazılır, commit'lenip GitHub'a gönderilir. GitHub Pages birkaç dakika içinde yayına alır; herkesin açık oyun sekmesinde "Bot güncellemesi var → Yenile" çıkar. Ayrı bir test sürümü yoktur.
 
 Notlar:
+- **Oyun olmadan deneme:** `node test/sahte-oyun.js` çalıştırıp http://localhost:8765 adresini aç. Bütün bot panelleri sahte bir oyun sayfasında yüklenir; açma/kapama, ekleme/silme gibi tıklamalar ve JS hataları (konsolda `__errors`) yayınlamadan önce denenebilir. Oyundan veri gelmediği için botlar "okunamadı" hatası gösterir; bu normal.
 - Yeni bir `src/*.js` dosyası eklenirse `manifest.json`'daki listeye ve `modules.json`'da çekirdeğe ya da bir modüle eklenir; yükleyici listeyi `version.json`'dan okur.
 - `manifest.json` (kök klasör) eski yöntemle yerel eklenti olarak da yüklenebilir, ama yükleyiciyle aynı tarayıcıda kullanma.
 - Depo herkese açıktır; içine şifre, oturum bilgisi ya da kişisel veri koyma. GitHub hesabında iki adımlı doğrulama açık olsun: buraya konan kod herkesin oyununda çalışır.

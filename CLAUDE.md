@@ -38,7 +38,12 @@ tam olarak bir modüle ekle. `release.js` ikisinin tutarlı olduğunu kontrol ed
 - Depo herkese açık ve buradaki kod herkesin oyununda çalışır: şifre, oturum bilgisi, kişisel veri koyma.
 
 ## Hata ayıklama
-Tarayıcıda oyun olmadan test ortamı yok. Kullanıcıdan bot çubuğundaki **📋 Günlük** dökümünü iste (bütün botların
+- **Sahte oyun sayfası (`test/sahte-oyun.js`):** `node test/sahte-oyun.js` → http://localhost:8765 (bu makinede
+  `.claude/launch.json`'da "sahte-oyun" olarak tanımlı; tarayıcı panelinde `preview_start`). manifest'teki bütün
+  `src/*.js` dosyalarını sahte `ikariam.model` ile yükler; oyun istekleri boş yanıt alır. Panellerin kurulması,
+  tıklamalar ve yükleme hataları (`window.__errors`) böyle denenir. Oyun verisi yoktur: botların oyunla konuşan
+  kısmı burada denenemez. UI'a ya da yükleme sırasına dokunan her değişiklikten sonra burada açıp `__errors`'a bak.
+- Oyunun gerçek davranışı için test ortamı yok. Kullanıcıdan bot çubuğundaki **📋 Günlük** dökümünü iste (bütün botların
 günlükleri, canlı durumları, ayarları; gerekiyorsa akademi ekranının ham HTML'i). Botlar her kontrolde durumu
 oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
 

@@ -53,6 +53,7 @@
     followUp: null, // son ek sefer: { key: seviye:toparlanma, count, sentAt }
     followUpGaveUp: null, // bu toparlanmada ek sefere zaman yetmedi
     tactic: null, // şahmerdan taktiği: { level, stage: 'ram'|'plunder', ramSentAt, ramArrive, plunderAt, cdBefore, count, ... }
+    ramLevel: null, // şahmerdanın gönderildiği son köy seviyesi: bir seviye için şahmerdan yalnız 1 kez gider
   };
 
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -595,8 +596,8 @@
 
       const queue = G.portQueue(snap.movements, cfg.originId, now);
       const units = IB.getFollowUnits();
-      if (!Object.keys(units).length) return this.startTactic(snap, bv, queue);
-      const weight = await this.unitsWeight(units);
+      const noUnits = !Object.keys(units).length;
+      const weight = noUnits ? 0 : await this.unitsWeight(units);
       const speed = await this.loadSpeed();
       const loading = speed ? Math.ceil((weight / speed) * 60) : 0;
       const mainSendAt = await this.mainSendAt(snap, bv, nextLevel, limit);
@@ -606,6 +607,10 @@
       const cap0 = st.shipCapacity || 500;
       const oneTrip = snap.freeTransporters >= Math.ceil((weight + left) / cap0);
       if (!fits(st.journey || cfg.leadMin * 60 + 60) || (!started && !oneTrip)) return this.startTactic(snap, bv, queue);
+      if (noUnits) {
+        st.followUpGaveUp = key;
+        return this.followSkip(bv, '"Ek seferler" bölümünde birim yok; ek sefer yapılmaz.');
+      }
 
       // Askerler şehirde mi? Değilse kısa süre sonra tekrar bakılır (zaman yettiği sürece).
       const missing = this.missingAtHome(await G.units(cfg.originId), units);
@@ -709,6 +714,11 @@
         st.followUpGaveUp = key; // bu toparlanmada zaman bir daha yetmez: tekrar hesaplanmaz
         return this.followSkip(bv, 'şahmerdan köy yeniden kurulmadan varamaz; alınmayacak.');
       };
+      // Bir köy seviyesi için şahmerdan yalnız 1 kez gönderilebilir.
+      if (st.ramLevel === bv.level) {
+        st.followUpGaveUp = key;
+        return this.followSkip(bv, `bu seviye için şahmerdan zaten gönderildi (seviye başına 1 kez); tekrar gönderilmez.`);
+      }
       if (!ramFits(st.journey || cfg.leadMin * 60 + 60)) return giveUp();
 
       const missing = this.missingAtHome(await G.units(cfg.originId), { ...TACTIC_RAM, ...TACTIC_UNITS });
@@ -743,6 +753,7 @@
       await G.sendBarbarianAttack({ islandId: cfg.targetIslandId, form, units: { ...TACTIC_RAM }, lootShips: 0 });
       const departAt = now + queue.wait + loading;
       const journey = form.journeyTime || st.journey || 0;
+      st.ramLevel = bv.level;
       st.tactic = {
         level: bv.level,
         stage: 'ram', // ram: şahmerdan gitti, arkasından ilk sefer bekleniyor; plunder: son tur (tekrarlanabilir)

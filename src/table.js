@@ -172,7 +172,7 @@
   const tableListeners = new Set();
   IB.onTableChange = (fn) => tableListeners.add(fn);
   const emitTable = () => tableListeners.forEach((fn) => { try { fn(); } catch (e) {} });
-  window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === FOLLOW_KEY) emitTable(); });
+  window.addEventListener('storage', (e) => { if (e.key === KEY) emitTable(); });
 
   IB.saveTable = (rows) => {
     try {
@@ -188,23 +188,10 @@
     emitTable();
   };
 
-  // Ek sefer askerleri: ana saldırının gemisi yetmediyse köy yıkıkken kalan kaynağı almaya giden 2., 3. … seferlerde
-  // tam olarak bu askerler gider (gemi sayısı kalan kaynağa göre hesaplanır). Boşsa ek sefer yapılmaz.
-  const FOLLOW_KEY = 'ikabot.barbar.follow.v1';
-  const FOLLOW_DEFAULT = { [HOPLITE]: 1 };
-  IB.getFollowUnits = () => {
-    try {
-      const raw = localStorage.getItem(FOLLOW_KEY);
-      if (raw !== null) return cleanUnits(JSON.parse(raw));
-    } catch (e) {}
-    return { ...FOLLOW_DEFAULT };
-  };
-  IB.saveFollowUnits = (units) => {
-    try {
-      localStorage.setItem(FOLLOW_KEY, JSON.stringify(cleanUnits(units)));
-    } catch (e) {}
-    emitTable();
-  };
+  // Kaldırılan "Ek seferler" bölümünün kaydı (köyde kalan mal artık hep şahmerdan taktiğiyle alınır).
+  try {
+    localStorage.removeItem('ikabot.barbar.follow.v1');
+  } catch (e) {}
 
   const tierFor = (level) => IB.getTable().find((r) => level >= r.from && level <= IB.tierEnd(r.from));
 

@@ -70,12 +70,7 @@
       <div class="status" id="passiveNote" style="display:none">Bot başka bir sekmede çalışıyor. Bu sekme sadece durumu gösterir; ayarları çalışan sekmeden yap.</div>
       <div class="tbl" id="tbl" style="display:none">
         <div class="tbl-note">Askerler köy tipine göre aralık aralık girilir (1-9, 10-19, 20-29; 30-39 ve üstü şimdilik kapalı; her aralıkta köyün kralı, savaş alanı ve birlikleri değişir). Aralığın bütün seviyelerine tam olarak buradaki askerler gider, bu yüzden aralığın son seviyesini rahat kesecek kadar yaz. Kayıp: her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı (asker havuzu buna göre fazladan basar). Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
-        <div class="lv" id="follow">
-          <div class="lv-head"><b>Ek seferler</b></div>
-          <div class="tbl-note">Saldırı kazanılıp köy yıkıldıktan (barbar ordusu yok edildikten) sonra köyde kaynak kaldıysa, askerler dönünce kalanı almaya bu askerler gider; ama sadece kalan kaynak boştaki gemilerle tek seferde alınabiliyorsa ve ek sefer köy yeniden kurulmadan varıp sıradaki saldırıdan önce dönebiliyorsa. Aksi halde (yüksek seviyeler) şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyün süresini uzatır), ~1 dk sonra 30 hoplit + 12 havan topu kalan kaynağın tamamını alacak kadar gemiyle gider; gemi yetmezse dönünce bu tur tekrarlanır. Taktiğin birlik sayıları sabittir. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
-          <div id="followUnits" style="display:grid;gap:4px"></div>
-          <div><button data-a="addUnit">+ birim</button></div>
-        </div>
+        <div class="tbl-note"><b>Köyde kalan mal:</b> saldırıdan sonra köyde kaynak kaldıysa askerler dönünce her zaman şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyde dağılır, köyün süresini uzatır), 60-90 sn sonra 30 hoplit + 12 havan topu kalan malın tamamını alacak kadar gemiyle gider; gemi yetmezse dönünce bu tur tekrarlanır. Sayılar sabittir, değiştirilemez. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
         <div class="tbl-note" id="tblInfo"></div>
         <div id="tblRows" style="display:grid;gap:5px"></div>
         <div class="row">
@@ -244,7 +239,7 @@
   const unitOptions = (sel) =>
     IB.LAND_UNITS.map(([id, name]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('');
 
-  // losses verilirse (aralık satırı) her birimin yanında "kayıp" kutusu da olur; ek seferlerde yoktur.
+  // losses verilirse her birimin yanında "kayıp" kutusu da olur.
   const unitsHtml = (units, losses) =>
     Object.entries(units)
       .map(
@@ -321,7 +316,6 @@
   function buildTable() {
     const rows = IB.getTable();
     $('tblRows').innerHTML = rows.map(tierHtml).join('');
-    $('followUnits').innerHTML = unitsHtml(IB.getFollowUnits()) || '<div class="tbl-note err">Birim yok; ek sefer yapılmaz.</div>';
     tableInfo(rows);
     const next = nextTier(rows);
     $('tblAdd').textContent = next ? `+ Aralık ekle (${IB.tierLabel(next)})` : '+ Aralık ekle';
@@ -362,24 +356,6 @@
       rows.splice(idx, 1);
     } else editUnits(btn, lvEl, row.units);
     saveTable(rows);
-    buildTable();
-  });
-
-  // Ek sefer askerleri
-  const saveFollow = (units) => {
-    tableSelfSave = true;
-    IB.saveFollowUnits(units);
-    tableSelfSave = false;
-  };
-  $('follow').addEventListener('change', () => {
-    if (!M.passive) saveFollow(readUnits($('follow')));
-  });
-  $('follow').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-a]');
-    if (!btn || M.passive) return;
-    const units = readUnits($('follow'));
-    editUnits(btn, $('follow'), units);
-    saveFollow(units);
     buildTable();
   });
 

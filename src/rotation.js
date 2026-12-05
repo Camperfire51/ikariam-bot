@@ -1,5 +1,5 @@
 // Barbar saldırı botu: aynı anda birden fazla rotasyon.
-// Her rotasyon bir barbar sömürgesinin adasındaki köyü max seviyeye kadar vurur, sonra uyarı verip bekler
+// Her rotasyon bir barbar sömürgesinin adasındaki köyü seviye tablosunun son seviyesine kadar vurur, sonra uyarı verip bekler
 // (sömürge silme/kurma elle yapılır). Tek bir zamanlayıcı, zamanı gelen rotasyonları sırayla çalıştırır;
 // böylece istekler çakışmaz ve her gönderimden önce asker/gemi durumu taze okunur.
 // Başlat/Durdur yok: paneldeki Açık tiki açıkken kaynak şehri ve sömürgesi seçilmiş her rotasyon çalışır.
@@ -37,7 +37,6 @@
     colonyName: null,
     targetIslandId: null,
     targetIslandName: null,
-    maxLevel: 12,
     autoTrain: true,
     sendSpearmen: true, // sömürgede basılan mızrakçıların hepsi kaynak şehre yollanır
     buildPorts: true, // sömürgede odun yettikçe ticaret limanları kurulur/yükseltilir (dengeli, 1-1)
@@ -149,7 +148,7 @@
     // Kullanıcının kartta değiştirebildiği ayarlar; değişince ayarlar yeniden doğrulanır.
     cfgKey() {
       const c = this.cfg;
-      return [Number(c.originId), Number(c.colonyId), Number(c.maxLevel), !!c.autoTrain, !!c.sendSpearmen].join('|');
+      return [Number(c.originId), Number(c.colonyId), !!c.autoTrain, !!c.sendSpearmen].join('|');
     }
 
     // Ayarlar bu sekmede doğrulandı mı (sayfa açılınca her rotasyon bir kez, oyundan taze okunarak doğrulanır).
@@ -176,12 +175,13 @@
       delete this.cfg.resolvedTroopMode;
       delete this.cfg.catapult;
       delete this.cfg.sendSwordsmen;
+      delete this.cfg.maxLevel; // kaldırılan "Max barbar seviyesi" ayarı: sınır artık seviye tablosunun son seviyesi
       this.st.notified = {};
       this.st.nextAt = 0;
       this._prepared = this.cfgKey();
       this.save();
       this.log(
-        `Etkin: ${cfg.originName} → ${cfg.colonyName}, hedef: ${cfg.targetIslandName}, en fazla seviye ${cfg.maxLevel}; askerler seviye tablosundaki gibi gider.`
+        `Etkin: ${cfg.originName} → ${cfg.colonyName}, hedef: ${cfg.targetIslandName}, seviye tablosunun sonuna (${IB.maxTableLevel()}) kadar; askerler seviye tablosundaki gibi gider.`
       );
     }
 
@@ -209,13 +209,10 @@
     async prepare(input) {
       const originId = Number(input.originId);
       const colonyId = Number(input.colonyId);
-      const maxLevel = Number(input.maxLevel);
       if (!originId || !colonyId) throw new GameError('Kaynak şehir ve barbar sömürgesi seçilmeli.', 'config');
       if (originId === colonyId) throw new GameError('Kaynak şehir ile barbar sömürgesi aynı olamaz.', 'config');
       const tableMax = IB.maxTableLevel();
       if (!tableMax) throw new GameError('Seviye tablosu boş ya da 1-9 aralığı tanımlı değil; önce tabloyu düzenle.', 'config');
-      if (!(maxLevel >= 1 && maxLevel <= tableMax))
-        throw new GameError(`Seviye 1-${tableMax} arasında olmalı (tabloda 1'den itibaren boşluksuz tanımlı son seviye ${tableMax}).`, 'config');
 
       // Çakışma sadece doğrulanmış (çalışan) rotasyonlarla aranır; önce doğrulanan rotasyon çalışır,
       // çakışan ikincisi hata gösterip ayarı düzeltilene kadar tekrar dener.
@@ -250,7 +247,7 @@
       // asker havuzu bunu bir kez yazar; birimler elle alınınca rotasyon devam eder.
       const units = await G.units(originId);
       const unresearched = new Set();
-      for (let lv = 1; lv <= maxLevel; lv++) {
+      for (let lv = 1; lv <= tableMax; lv++) {
         for (const id of Object.keys(IB.planForLevel(lv).units)) if (!units[id] || units[id].amount === null) unresearched.add(id);
       }
       for (const id of Object.keys({ ...IB.getFollowUnits(), ...TACTIC_RAM, ...TACTIC_UNITS }))
@@ -268,7 +265,6 @@
         colonyName: colony.name,
         targetIslandId: colony.islandId,
         targetIslandName: `${colony.islandName} [${colony.x}:${colony.y}]`,
-        maxLevel,
         autoTrain: !!input.autoTrain,
         sendSpearmen: !!input.sendSpearmen,
       };
@@ -430,31 +426,31 @@
         }
       }
 
-      const limit = Math.min(cfg.maxLevel, IB.maxTableLevel());
+      const limit = IB.maxTableLevel(); // seviye tablosunda tanımlı son seviye
 
-      // Köy yıkık (barbar ordusu yok edilmiş) ama içinde kaynak kalmış: ek seferle al (max seviyede de).
+      // Köy yıkık (barbar ordusu yok edilmiş) ama içinde kaynak kalmış: ek seferle al (son seviyede de).
       if (destroyed && bv.resourceTotal > 0 && Number(b.underAttack) !== 1) {
         const wait = await this.followUp(snap, bv, level, limit);
         if (wait) return wait;
       }
 
-      // Max seviye ya da tablonun sınırı aşıldıysa uyar ve bekle (rotasyon durmaz, ara ara tekrar bakar).
+      // Seviye tablosunun son seviyesi aşıldıysa uyar ve bekle (rotasyon durmaz, ara ara tekrar bakar).
       if (level > limit) {
         // Sömürgede mızrakçı kalmadığından emin ol (kontrol aralığı beklenmez).
         const spear = await this.sendSpearmen(true);
         if (spear.sent) return 15;
         if (spear.left) {
-          this.setStatus(`Max seviye ${limit} tamamlandı; sömürgedeki ${spear.left} mızrakçı yollanamadı, tekrar denenecek.`);
+          this.setStatus(`Tablonun son seviyesi ${limit} tamamlandı; sömürgedeki ${spear.left} mızrakçı yollanamadı, tekrar denenecek.`);
           return 120;
         }
         const msg =
-          `Max seviye ${limit} tamamlandı (köy bir sonraki kurulumda seviye ${level} olacak). ` +
-          'Sömürgeyi elle sil/yeniden kurup kartta yeni sömürgeyi seç ya da max seviyeyi yükselt; o zamana kadar ara ara bakılıyor.';
-        if (!st.notified.maxDone) {
-          st.notified.maxDone = true;
+          `Seviye tablosunun son seviyesi ${limit} tamamlandı (köy bir sonraki kurulumda seviye ${level} olacak). ` +
+          'Sömürgeyi elle sil/yeniden kurup kartta yeni sömürgeyi seç ya da tabloya sonraki aralığı ekle; o zamana kadar ara ara bakılıyor.';
+        if (st.notified.maxDone !== limit) {
+          st.notified.maxDone = limit; // tablo genişleyip yeni son seviye bitince yine bildirilir
           this.save();
           this.log(msg, 'warn');
-          IB.notify(`Barbar rotasyonu max seviyede (${this.label})`, msg);
+          IB.notify(`Barbar rotasyonu tablonun son seviyesinde (${this.label})`, msg);
         }
         this.setStatus(msg);
         return MAX_WAIT_SEC;
@@ -703,7 +699,7 @@
       return mainSendAt === null || arrive + journey + FOLLOW_MARGIN <= mainSendAt;
     }
 
-    // Köy bu toparlanmadan sonra kurulunca gidecek ana saldırının gönderim anı (max seviye aşıldıysa null).
+    // Köy bu toparlanmadan sonra kurulunca gidecek ana saldırının gönderim anı (tablonun son seviyesi aşıldıysa null).
     async mainSendAt(snap, bv, nextLevel, limit) {
       if (nextLevel > limit) return null;
       const plan = this.plan(nextLevel);
@@ -1101,14 +1097,13 @@
     }
 
     // ---------- Asker ihtiyacı ----------
-    // Sıradaki saldırı (from) ve ondan sonraki 2 tur (max seviyeyle sınırlı) için gereken stok, tur tur.
+    // Sıradaki saldırı (from) ve ondan sonraki 2 tur (tablonun son seviyesiyle sınırlı) için gereken stok, tur tur.
     // tiers[k]: from..from+k seviyelerinin hepsine yetecek stok. Seviye L için: tablodaki sayı +
     // from..L-1 seviyelerinde o birimden beklenen toplam kayıp.
     // Kışla kuyruğu 3 emir aldığı için her tur ayrı emirde basılır; ilk turun askeri büyük bir emri beklemez.
     // from oyundan okunur (bkz. readVillage); yoldaki askerler ensureStock'ta hareket listesinden sayılır.
     stockPlan(from) {
-      const { cfg } = this;
-      const limit = Math.min(cfg.maxLevel, IB.maxTableLevel());
+      const limit = IB.maxTableLevel();
       const to = from ? Math.min(limit, from + AHEAD_ROUNDS - 1) : null;
       const tiers = [];
       if (from && from <= limit) {
@@ -1237,7 +1232,7 @@
     add() {
       const last = this.rotations[this.rotations.length - 1];
       const cfg = last
-        ? { ...CFG_DEFAULTS, maxLevel: last.cfg.maxLevel, autoTrain: last.cfg.autoTrain, sendSpearmen: last.cfg.sendSpearmen, buildPorts: last.cfg.buildPorts, originId: last.cfg.originId }
+        ? { ...CFG_DEFAULTS, autoTrain: last.cfg.autoTrain, sendSpearmen: last.cfg.sendSpearmen, buildPorts: last.cfg.buildPorts, originId: last.cfg.originId }
         : clone(CFG_DEFAULTS);
       // Silinen rotasyonların numaraları yeniden kullanılır: en küçük boş numara verilir.
       let id = 1;
@@ -1323,7 +1318,7 @@
       this._stockAt[originId] = Date.now();
       this._stockGap[originId] = IB.rand(...STOCK_CHECK_MS);
 
-      // tiers[k]: tüm rotasyonların ilk k+1 turu için gereken stok. Turu daha az kalan rotasyon (max seviyeye
+      // tiers[k]: tüm rotasyonların ilk k+1 turu için gereken stok. Turu daha az kalan rotasyon (son seviyeye
       // yaklaşmış) son turunun ihtiyacıyla devam eder.
       const tiers = Array.from({ length: AHEAD_ROUNDS }, () => ({}));
       const ranges = [];

@@ -90,7 +90,7 @@
 
   const $ = (id) => root.getElementById(id);
   let liveTick = () => {}; // canlı satır (bkz. IB.live.attach); render sonrası geri sayımları hemen doldurur
-  const FIELDS = ['originId', 'colonyId', 'maxLevel', 'autoTrain', 'sendSpearmen', 'buildPorts'];
+  const FIELDS = ['originId', 'colonyId', 'autoTrain', 'sendSpearmen', 'buildPorts'];
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -117,7 +117,6 @@
         <div data-k="form" style="display:grid;gap:5px">
           <label>Kaynak şehir <select data-f="originId">${opts}</select></label>
           <label>Barbar sömürgesi <select data-f="colonyId">${opts}</select></label>
-          <label>Max barbar seviyesi <input type="number" data-f="maxLevel" min="1" max="${IB.maxTableLevel()}"></label>
           <label class="chk"><input type="checkbox" data-f="autoTrain"> Eksik askeri otomatik bas</label>
           <label class="chk"><input type="checkbox" data-f="sendSpearmen"> Sömürgedeki mızrakçıları kaynak şehre yolla</label>
           <label class="chk"><input type="checkbox" data-f="buildPorts"> Sömürgede odun yettikçe ticaret limanı kur/yükselt (iki liman eşit)</label>
@@ -169,7 +168,6 @@
         Object.assign(r.cfg, {
           originId,
           colonyId,
-          maxLevel: Number(v.maxLevel) || r.cfg.maxLevel,
           autoTrain: v.autoTrain,
           sendSpearmen: v.sendSpearmen,
           buildPorts: v.buildPorts,
@@ -210,7 +208,6 @@
       el.querySelector('[data-k="title"]').textContent = r.label;
       el.querySelector('[data-act="remove"]').disabled = passive;
       for (const input of el.querySelectorAll('[data-f]')) input.disabled = passive;
-      el.querySelector('[data-f="maxLevel"]').max = String(IB.maxTableLevel());
       const pool = on && cfg.autoTrain && M.stockInfo[cfg.originId];
       const poolText = pool
         ? `\nAsker havuzu (${pool.ranges.join(', ')}): gereken ${IB.describeUnits(pool.need)}` +
@@ -222,7 +219,7 @@
       const originName = cfg.originName || ((cityOptions().find((c) => c.id === Number(cfg.originId)) || {}).label || '?').trim();
       summaryEl.textContent =
         on && cfg.targetIslandName
-          ? `${originName} → ${cfg.colonyName} · hedef: ${cfg.targetIslandName} · max seviye ${cfg.maxLevel}` + poolText
+          ? `${originName} → ${cfg.colonyName} · hedef: ${cfg.targetIslandName} · seviye 1-${IB.maxTableLevel()} (tablo)` + poolText
           : '';
       // Durum satırı renkli; sonraki kontrole kalan süre saniyede bir güncellenir (bkz. IB.live.attach).
       const statusEl = el.querySelector('[data-k="status"]');
@@ -310,7 +307,7 @@
     $('tblInfo').classList.toggle('err', !max || unused.length > 0);
     $('tblInfo').textContent = !max
       ? '1-9 aralığı tanımlı değil (ya da askeri yok); rotasyon başlatılamaz.'
-      : `Rotasyonlar seviye 1-${max} arasında çalışabilir (max seviye en fazla ${max}).` +
+      : `Rotasyonlar seviye 1-${max} arasında çalışır (tablodaki son seviyeye kadar vurulur).` +
         (unused.length ? ` Arada eksik ya da askersiz aralık olduğu için ${unused.join(', ')} kullanılmaz.` : '');
   }
 

@@ -280,22 +280,19 @@
     // Ana saldırının gemisi. Köy ayaktaysa kaynak oyundan (köy penceresi, arka planda) okunur ve gereken gemi
     // hesaplanır: askerler + köydeki yağmanın tamamı, askerlerin son gemisindeki boş yere de yağma yüklenir,
     // toplam yukarı yuvarlanır (örn. 500'lük gemide 200 asker yükü + 5000 kaynak = 5200 → 11 gemi).
-    // Erken gönderimde köy yıkık, yeni seviyenin kaynağı oyunda görünmez: tablodaki elle girilen ganimet gemisi kullanılır.
+    // Erken gönderimde köy yıkık, yeni seviyenin kaynağı oyunda görünmez: köyün o seviyedeki kaynağı wiki tablosundan
+    // alınır (IB.villageLoot) ve aynı hesapla gemi bulunur (askerler + kaynak).
     // Kalan kaynağı ek seferler köyden gerçek değeri okuyarak alır (bkz. followUp).
     // troopsOnShips: false ise (aynı ada) askerler gemiye binmez.
     shipPlan(plan, destroyed, bv, weight, cap, troopsOnShips) {
       const troopShips = troopsOnShips ? Math.ceil(weight / cap) : 0;
-      if (destroyed) {
-        const extra = plan.lootShips || 0;
-        return { troopShips, need: troopShips + extra, desc: `${troopShips} taşıma + ${extra} ganimet (tablodan; köy henüz kurulmadı)` };
-      }
-      const loot = bv.resourceTotal;
+      const loot = destroyed ? plan.expectedLoot || 0 : bv.resourceTotal;
       const carried = troopsOnShips ? weight : 0;
       const need = Math.max(troopShips, Math.ceil((carried + loot) / cap));
       return {
         troopShips,
         need,
-        desc: `${troopShips} taşıma + ${need - troopShips} ganimet, köyde ${loot} kaynak (oyundan)`,
+        desc: `${troopShips} taşıma + ${need - troopShips} ganimet, köyde ${loot} kaynak (${destroyed ? 'tablodan; köy henüz kurulmadı' : 'oyundan'})`,
       };
     }
 
@@ -1329,7 +1326,7 @@
       // yaklaşmış) son turunun ihtiyacıyla devam eder.
       const tiers = Array.from({ length: AHEAD_ROUNDS }, () => ({}));
       const ranges = [];
-      // Asker ihtiyaçları toplanır. Kuşatma birimleri (şahmerdan/mancınık) hiç ölmez; rotasyonlar aynı
+      // Asker ihtiyaçları toplanır. Kuşatma birimleri (şahmerdan/mancınık/havan topu) hiç ölmez; rotasyonlar aynı
       // birimleri sırayla kullanır, bu yüzden toplanmaz, en büyük ihtiyaç alınır.
       const merge = (into, from) => {
         for (const [id, n] of Object.entries(from)) into[id] = IB.SIEGE_UNITS.has(id) ? Math.max(into[id] || 0, n) : (into[id] || 0) + n;

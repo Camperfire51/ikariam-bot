@@ -69,7 +69,7 @@
       </div>
       <div class="status" id="passiveNote" style="display:none">Bot başka bir sekmede çalışıyor. Bu sekme sadece durumu gösterir; ayarları çalışan sekmeden yap.</div>
       <div class="tbl" id="tbl" style="display:none">
-        <div class="tbl-note">Askerler köy tipine göre aralık aralık girilir (1-9, 10-19, 20-29, 30-39 …; her aralıkta köyün kralı, savaş alanı ve birlikleri değişir). Aralığın bütün seviyelerine tam olarak buradaki askerler gider, bu yüzden aralığın son seviyesini rahat kesecek kadar yaz. Kayıp: her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı (asker havuzu buna göre fazladan basar). Ganimet: erken gönderimde (köy henüz kurulmamışken kaynağı oyunda görünmez) askerlerin gemisine ek giden ganimet gemisi, aralığın son seviyesi için; alt seviyelerde köyün kaynağına göre otomatik küçültülür. Köy ayaktaysa gemi köyün kaynağından hesaplanır. Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
+        <div class="tbl-note">Askerler köy tipine göre aralık aralık girilir (1-9, 10-19, 20-29; 30-39 ve üstü şimdilik kapalı; her aralıkta köyün kralı, savaş alanı ve birlikleri değişir). Aralığın bütün seviyelerine tam olarak buradaki askerler gider, bu yüzden aralığın son seviyesini rahat kesecek kadar yaz. Kayıp: her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı (asker havuzu buna göre fazladan basar). Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
         <div class="lv" id="follow">
           <div class="lv-head"><b>Ek seferler</b></div>
           <div class="tbl-note">Saldırı kazanılıp köy yıkıldıktan (barbar ordusu yok edildikten) sonra köyde kaynak kaldıysa, askerler dönünce kalanı almaya bu askerler gider; ama sadece kalan kaynak boştaki gemilerle tek seferde alınabiliyorsa ve ek sefer köy yeniden kurulmadan varıp sıradaki saldırıdan önce dönebiliyorsa. Aksi halde (yüksek seviyeler) şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyün süresini uzatır), ~1 dk sonra 30 hoplit + 12 havan topu kalan kaynağın tamamını alacak kadar gemiyle gider; gemi yetmezse dönünce bu tur tekrarlanır. Taktiğin birlik sayıları sabittir. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
@@ -289,7 +289,6 @@
       <div class="lv" data-lv data-from="${r.from}">
         <div class="lv-head">
           <b>Seviye ${IB.tierLabel(r.from)}</b>
-          <span>Ganimet</span><input type="number" data-t="lootShips" min="0" value="${r.lootShips}" title="Aralığın son seviyesi için ganimet gemisi; alt seviyelerde köyün kaynağına göre küçültülür">
           <button class="danger" data-a="delRow" title="Aralığı sil">✕</button>
         </div>
         ${units || '<div class="tbl-note err">Bu aralıkta asker yok; aralık kullanılamaz.</div>'}
@@ -302,7 +301,6 @@
       from: Number(el.dataset.from),
       units: readUnits(el),
       losses: readUnits(el, 'loss'),
-      lootShips: Number(el.querySelector('[data-t="lootShips"]').value) || 0,
     }));
   }
 
@@ -396,8 +394,8 @@
     const last = rows[rows.length - 1];
     rows.push(
       last
-        ? { from, units: { ...last.units }, losses: { ...last.losses }, lootShips: last.lootShips }
-        : { from, units: { [IB.HOPLITE]: 1 }, losses: {}, lootShips: 1 }
+        ? { from, units: { ...last.units }, losses: { ...last.losses } }
+        : { from, units: { [IB.HOPLITE]: 1 }, losses: {} }
     );
     saveTable(rows);
     buildTable();

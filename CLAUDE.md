@@ -51,7 +51,8 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
 - **Barbar asker tablosu aralık aralık** (`src/table.js`, anahtar `ikabot.barbar.tiers.v1`): 1-9, 10-19, 20-29
   (köy tipi/kral/savaş alanı değişimi, Ikariam wiki "Barbarian Kings"). **30-39 ve üstü kullanıcı isteğiyle kapalı**
   (`IB.TIER_STARTS = [1, 10, 20]`); açmak için kullanıcı ayrıca istemeli. 10-19 ve 20-29 askerleri kullanıcının verdiği
-  düzen (kuşatma birimi yok), canlıda denenmedi. Kayıp birim başına (`losses: {birim: sayı}`). Eski seviye tablosu
+  düzen + 12 havan topu (mancınık oyunda artık kullanılmıyor; listede kalsın, silme), canlıda denenmedi. Ganimet gemisi
+  elle girilmez: erken gönderimde köy kaynağı gömülü wiki tablosundan (`IB.villageLoot`) alınır. Kayıp birim başına (`losses: {birim: sayı}`). Eski seviye tablosu
   (`ikabot.barbar.table.v1`) sadece ilk geçişte okunur (9. seviye).
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in
   `src/rotation.js`). Ana saldırı dönünce köyde kalan kaynak tek seferde alınamıyorsa: 1 şahmerdan (köyün süresini

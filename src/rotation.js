@@ -22,9 +22,10 @@
   const QUEUE_MAX = 3; // kışla kuyruğu en fazla 3 emir alır
   const MAX_PORTS = 2; // bir şehirde en fazla 2 ticaret limanı olur
   const FOLLOW_MARGIN = 180; // köydeki kaynağa giden seferler köy yeniden kurulmadan en az bu kadar önce varmalı
-  // Şahmerdan taktiği (bkz. followUp): sayılar sabit, ayar değil.
-  const TACTIC_RAM = { '307': 1 }; // 1 Şahmerdan: köyün toparlanma süresini uzatır
-  const TACTIC_UNITS = { [IB.HOPLITE]: 30, '305': 12 }; // 30 Hoplit + 12 Havan topu: kalan kaynağı alır
+  // Şahmerdan taktiği (bkz. followUp): sayılar SABİT, ayar değil, değiştirilmez (kullanıcı isteği):
+  // 1 şahmerdan köye gider ve dağılır, bu köyün toparlanma süresini uzatır; 30 hoplit + 12 havan topu kalan malı alır.
+  const TACTIC_RAM = Object.freeze({ '307': 1 }); // 1 Şahmerdan: köyün toparlanma süresini uzatır
+  const TACTIC_UNITS = Object.freeze({ [IB.HOPLITE]: 30, '305': 12 }); // 30 Hoplit + 12 Havan topu: kalan kaynağı alır
   // Yan adaya yolculuk süresi oyunun saldırı formundan okunur; form henüz hiç açılmadıysa bu değer kullanılır
   // (barbar sömürgesi yan adada, yolculuk en fazla ~13 dk).
   const JOURNEY_DEFAULT = 13 * 60;
@@ -1344,6 +1345,10 @@
             for (const [id, n] of Object.entries(cur.expectedLosses || {}))
               if (returning[id]) returning[id] = Math.max(0, returning[id] - n);
         }
+        // Şahmerdan taktiğinin şahmerdanı köyde dağılır, geri dönmez: yoldayken "dönecek" sayılmaz, yenisi basılır.
+        const tac = r.st.tactic;
+        if (tac && tac.ramArrive && IB.now() < tac.ramArrive)
+          for (const [id, n] of Object.entries(TACTIC_RAM)) if (returning[id]) returning[id] = Math.max(0, returning[id] - n);
         const p = r.stockPlan(v.next);
         if (!p.tiers.length) continue;
         tiers.forEach((t, k) => merge(t, p.tiers[Math.min(k, p.tiers.length - 1)]));

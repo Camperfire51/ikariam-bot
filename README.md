@@ -66,7 +66,7 @@ Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler seviye seviye de�
 | 10-19 | 160 buhar devi, 60 kılıç ustası, 35 sülfür tüfekçi, 12 havan topu, 12 hekim, 12 aşçı | – |
 | 20-29 | 400 buhar devi, 60 kılıç ustası, 70 sülfür tüfekçi, 12 havan topu, 24 hekim, 24 aşçı | – |
 
-Düzenin mantığı: ön saf tamamen **buhar devi** (kılıç ustası ön safa geçmesin), **kılıç ustası** yan safı tutar, **sülfür tüfekçinin** 3 atımlık cephanesi biter, yedektekiler cephaneyi paylaşıp yerine girer. Surları **havan topu** yıkar (küçük savaş alanının topçu yeri 12). Havan topu ve koçbaşı barbar savaşında ölmez sayılır (barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır.
+Düzenin mantığı: ön saf tamamen **buhar devi** (kılıç ustası ön safa geçmesin), **kılıç ustası** yan safı tutar, **sülfür tüfekçinin** 3 atımlık cephanesi biter, yedektekiler cephaneyi paylaşıp yerine girer. Surları **havan topu** yıkar (küçük savaş alanının topçu yeri 12). Havan topu ve koçbaşı barbar savaşında ölmez sayılır (barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır. İstisna: şahmerdan taktiğinde tek giden şahmerdan köyde dağılır (süreyi uzatan budur); asker havuzu onu "dönecek" saymaz, yenisini basar.
 
 ## Akış
 - **Gönderim zamanı (otomatik, ayarı yok):** Askerler köy toparlandıktan rastgele 30-90 sn sonra varacak şekilde yola çıkar. Gönderim = köyün yeniden kurulacağı an − (limandaki sıra + yükleme + yolculuk). Hepsi oyundan okunur:

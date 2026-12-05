@@ -54,7 +54,7 @@
     .lv-head span, .lv-unit span { font-size:11px; }
     .lv-head button { margin-left:auto; }
     .lv input[type=number] { width:50px; flex:none; }
-    .lv input[data-t="level"] { width:42px; font-weight:600; }
+    .lv input[data-t="loss"] { width:42px; }
     .lv select { width:auto; flex:1; }
     .lv button { padding:1px 6px; }
     ${IB.live.CSS}
@@ -69,7 +69,7 @@
       </div>
       <div class="status" id="passiveNote" style="display:none">Bot başka bir sekmede çalışıyor. Bu sekme sadece durumu gösterir; ayarları çalışan sekmeden yap.</div>
       <div class="tbl" id="tbl" style="display:none">
-        <div class="tbl-note">Her seviyede tam olarak buradaki askerler gider. Kayıp: o seviyede ölmesi beklenen hoplit (asker havuzu buna göre fazladan basar). Ganimet: erken gönderimde (köy henüz kurulmamışken kaynağı oyunda görünmez) askerlerin gemisine ek giden ganimet gemisi. Köy ayaktaysa gemi köyün kaynağından otomatik hesaplanır. Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
+        <div class="tbl-note">Askerler köy tipine göre aralık aralık girilir (1-9, 10-19, 20-29, 30-39 …; her aralıkta köyün kralı, savaş alanı ve birlikleri değişir). Aralığın bütün seviyelerine tam olarak buradaki askerler gider, bu yüzden aralığın son seviyesini rahat kesecek kadar yaz. Kayıp: her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı (asker havuzu buna göre fazladan basar). Ganimet: erken gönderimde (köy henüz kurulmamışken kaynağı oyunda görünmez) askerlerin gemisine ek giden ganimet gemisi, aralığın son seviyesi için; alt seviyelerde köyün kaynağına göre otomatik küçültülür. Köy ayaktaysa gemi köyün kaynağından hesaplanır. Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
         <div class="lv" id="follow">
           <div class="lv-head"><b>Ek seferler</b></div>
           <div class="tbl-note">Saldırı kazanılıp köy yıkıldıktan (barbar ordusu yok edildikten) sonra köyde kaynak kaldıysa, askerler dönünce kalanı almaya bu askerler gider; ama sadece kalan kaynak boştaki gemilerle tek seferde alınabiliyorsa ve ek sefer köy yeniden kurulmadan varıp sıradaki saldırıdan önce dönebiliyorsa. Aksi halde (yüksek seviyeler) şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyün süresini uzatır), ~1 dk sonra 30 hoplit + 12 havan topu kalan kaynağın tamamını alacak kadar gemiyle gider; gemi yetmezse dönünce bu tur tekrarlanır. Taktiğin birlik sayıları sabittir. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
@@ -79,7 +79,7 @@
         <div class="tbl-note" id="tblInfo"></div>
         <div id="tblRows" style="display:grid;gap:5px"></div>
         <div class="row">
-          <button id="tblAdd">+ Seviye ekle</button>
+          <button id="tblAdd">+ Aralık ekle</button>
           <button class="danger" id="tblReset">Varsayılana dön</button>
         </div>
       </div>
@@ -247,24 +247,27 @@
   const unitOptions = (sel) =>
     IB.LAND_UNITS.map(([id, name]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('');
 
-  const unitsHtml = (units) =>
+  // losses verilirse (aralık satırı) her birimin yanında "kayıp" kutusu da olur; ek seferlerde yoktur.
+  const unitsHtml = (units, losses) =>
     Object.entries(units)
       .map(
         ([id, n]) => `
         <div class="lv-unit" data-u>
           <select data-t="unit">${unitOptions(id)}</select>
-          <input type="number" data-t="count" min="0" value="${n}">
+          <input type="number" data-t="count" min="0" value="${n}" title="Gidecek sayı">
+          ${losses ? `<span>kayıp</span><input type="number" data-t="loss" min="0" value="${losses[id] || 0}" title="Bu birimden ölmesi beklenen (asker havuzu fazladan basar)">` : ''}
           <button class="danger" data-a="delUnit" title="Birimi çıkar">✕</button>
         </div>`
       )
       .join('');
 
   // Birim satırlarını okur; aynı birim iki kez seçildiyse sayıları toplanır.
-  function readUnits(el) {
+  function readUnits(el, field = 'count') {
     const units = {};
     for (const u of el.querySelectorAll('[data-u]')) {
       const id = u.querySelector('[data-t="unit"]').value;
-      units[id] = (units[id] || 0) + (Number(u.querySelector('[data-t="count"]').value) || 0);
+      const inp = u.querySelector(`[data-t="${field}"]`);
+      units[id] = (units[id] || 0) + ((inp && Number(inp.value)) || 0);
     }
     return units;
   }
@@ -280,36 +283,37 @@
     }
   }
 
-  function levelHtml(r) {
-    const units = unitsHtml(r.units);
+  function tierHtml(r) {
+    const units = unitsHtml(r.units, r.losses);
     return `
-      <div class="lv" data-lv>
+      <div class="lv" data-lv data-from="${r.from}">
         <div class="lv-head">
-          <span>Seviye</span><input type="number" data-t="level" min="1" value="${r.level}">
-          <span>Kayıp</span><input type="number" data-t="losses" min="0" value="${r.losses}">
-          <span>Ganimet</span><input type="number" data-t="lootShips" min="0" value="${r.lootShips}">
-          <button class="danger" data-a="delRow" title="Seviyeyi sil">✕</button>
+          <b>Seviye ${IB.tierLabel(r.from)}</b>
+          <span>Ganimet</span><input type="number" data-t="lootShips" min="0" value="${r.lootShips}" title="Aralığın son seviyesi için ganimet gemisi; alt seviyelerde köyün kaynağına göre küçültülür">
+          <button class="danger" data-a="delRow" title="Aralığı sil">✕</button>
         </div>
-        ${units || '<div class="tbl-note err">Bu seviyede asker yok; seviye kullanılamaz.</div>'}
+        ${units || '<div class="tbl-note err">Bu aralıkta asker yok; aralık kullanılamaz.</div>'}
         <div><button data-a="addUnit">+ birim</button></div>
       </div>`;
   }
 
   function readTable() {
-    return [...$('tblRows').querySelectorAll('[data-lv]')].map((el) => {
-      const num = (t) => Number(el.querySelector(`[data-t="${t}"]`).value) || 0;
-      return { level: num('level'), units: readUnits(el), losses: num('losses'), lootShips: num('lootShips') };
-    });
+    return [...$('tblRows').querySelectorAll('[data-lv]')].map((el) => ({
+      from: Number(el.dataset.from),
+      units: readUnits(el),
+      losses: readUnits(el, 'loss'),
+      lootShips: Number(el.querySelector('[data-t="lootShips"]').value) || 0,
+    }));
   }
 
   function tableInfo(rows) {
     const max = IB.maxTableLevel();
-    const unused = rows.filter((r) => r.level > max + 1 || (r.level > max && Object.keys(r.units).length)).map((r) => r.level);
+    const unused = rows.filter((r) => r.from > max && Object.keys(r.units).length).map((r) => IB.tierLabel(r.from));
     $('tblInfo').classList.toggle('err', !max || unused.length > 0);
     $('tblInfo').textContent = !max
-      ? 'Seviye 1 tanımlı değil (ya da askeri yok); rotasyon başlatılamaz.'
+      ? '1-9 aralığı tanımlı değil (ya da askeri yok); rotasyon başlatılamaz.'
       : `Rotasyonlar seviye 1-${max} arasında çalışabilir (max seviye en fazla ${max}).` +
-        (unused.length ? ` Seviye ${max + 1} eksik ya da askersiz olduğu için ${unused.join(', ')}. seviye(ler) kullanılmaz.` : '');
+        (unused.length ? ` Arada eksik ya da askersiz aralık olduğu için ${unused.join(', ')} kullanılmaz.` : '');
   }
 
   let tableSelfSave = false;
@@ -321,11 +325,21 @@
 
   function buildTable() {
     const rows = IB.getTable();
-    $('tblRows').innerHTML = rows.map(levelHtml).join('');
+    $('tblRows').innerHTML = rows.map(tierHtml).join('');
     $('followUnits').innerHTML = unitsHtml(IB.getFollowUnits()) || '<div class="tbl-note err">Birim yok; ek sefer yapılmaz.</div>';
     tableInfo(rows);
+    const next = nextTier(rows);
+    $('tblAdd').textContent = next ? `+ Aralık ekle (${IB.tierLabel(next)})` : '+ Aralık ekle';
     const passive = M.passive;
     for (const el of $('tbl').querySelectorAll('input, select, button')) el.disabled = passive;
+    if (!next) $('tblAdd').disabled = true;
+  }
+
+  // Eklenecek sıradaki aralık: tablodaki son aralığın bir üstü (hiç yoksa 1-9).
+  function nextTier(rows) {
+    const last = rows[rows.length - 1];
+    if (!last) return 1;
+    return IB.TIER_STARTS.find((s) => s > last.from) || null;
   }
 
   $('tableBtn').addEventListener('click', () => {
@@ -335,21 +349,9 @@
     if (open) buildTable();
   });
 
-  $('tblRows').addEventListener('change', (e) => {
+  $('tblRows').addEventListener('change', () => {
     if (M.passive) return;
-    const rows = readTable();
-    if (e.target.dataset.t === 'level') {
-      const lv = Number(e.target.value);
-      if (!(lv >= 1) || rows.filter((r) => r.level === lv).length > 1) {
-        window.alert(lv >= 1 ? `Seviye ${lv} tabloda zaten var.` : 'Seviye 1 ya da daha büyük olmalı.');
-        buildTable();
-        return;
-      }
-      saveTable(rows);
-      buildTable(); // seviye değişince sıralama yenilenir
-      return;
-    }
-    saveTable(rows);
+    saveTable(readTable());
     tableInfo(IB.getTable());
   });
 
@@ -361,7 +363,7 @@
     const rows = readTable();
     const row = rows[idx];
     if (btn.dataset.a === 'delRow') {
-      if (!window.confirm(`Seviye ${row.level} tablodan silinsin mi?`)) return;
+      if (!window.confirm(`Seviye ${IB.tierLabel(row.from)} aralığı tablodan silinsin mi?`)) return;
       rows.splice(idx, 1);
     } else editUnits(btn, lvEl, row.units);
     saveTable(rows);
@@ -389,8 +391,14 @@
   $('tblAdd').addEventListener('click', () => {
     if (M.passive) return;
     const rows = IB.getTable();
+    const from = nextTier(rows);
+    if (!from) return;
     const last = rows[rows.length - 1];
-    rows.push(last ? { ...last, level: last.level + 1, units: { ...last.units } } : { level: 1, units: { [IB.HOPLITE]: 1 }, losses: 0, lootShips: 1 });
+    rows.push(
+      last
+        ? { from, units: { ...last.units }, losses: { ...last.losses }, lootShips: last.lootShips }
+        : { from, units: { [IB.HOPLITE]: 1 }, losses: {}, lootShips: 1 }
+    );
     saveTable(rows);
     buildTable();
   });

@@ -212,7 +212,7 @@
       if (!originId || !colonyId) throw new GameError('Kaynak şehir ve barbar sömürgesi seçilmeli.', 'config');
       if (originId === colonyId) throw new GameError('Kaynak şehir ile barbar sömürgesi aynı olamaz.', 'config');
       const tableMax = IB.maxTableLevel();
-      if (!tableMax) throw new GameError('Seviye tablosu boş ya da 1. seviye tanımlı değil; önce tabloyu düzenle.', 'config');
+      if (!tableMax) throw new GameError('Seviye tablosu boş ya da 1-9 aralığı tanımlı değil; önce tabloyu düzenle.', 'config');
       if (!(maxLevel >= 1 && maxLevel <= tableMax))
         throw new GameError(`Seviye 1-${tableMax} arasında olmalı (tabloda 1'den itibaren boşluksuz tanımlı son seviye ${tableMax}).`, 'config');
 
@@ -1105,7 +1105,7 @@
     // ---------- Asker ihtiyacı ----------
     // Sıradaki saldırı (from) ve ondan sonraki 2 tur (max seviyeyle sınırlı) için gereken stok, tur tur.
     // tiers[k]: from..from+k seviyelerinin hepsine yetecek stok. Seviye L için: tablodaki sayı +
-    // from..L-1 seviyelerinde beklenen toplam kayıp (kayıp hoplitten düşer).
+    // from..L-1 seviyelerinde o birimden beklenen toplam kayıp.
     // Kışla kuyruğu 3 emir aldığı için her tur ayrı emirde basılır; ilk turun askeri büyük bir emri beklemez.
     // from oyundan okunur (bkz. readVillage); yoldaki askerler ensureStock'ta hareket listesinden sayılır.
     stockPlan(from) {
@@ -1115,13 +1115,11 @@
       const tiers = [];
       if (from && from <= limit) {
         const need = {};
-        let lost = 0;
+        const lost = {};
         for (let L = from; L <= to; L++) {
           const p = this.plan(L);
-          for (const [id, n] of Object.entries(p.units)) {
-            need[id] = Math.max(need[id] || 0, n + (id === IB.HOPLITE ? lost : 0));
-          }
-          lost += p.expectedLosses || 0;
+          for (const [id, n] of Object.entries(p.units)) need[id] = Math.max(need[id] || 0, n + (lost[id] || 0));
+          for (const [id, n] of Object.entries(p.expectedLosses || {})) lost[id] = (lost[id] || 0) + n;
           tiers.push({ ...need });
         }
       }
@@ -1342,10 +1340,12 @@
       const returning = G.plunderArmyFrom(snap.movements, originId);
       for (const r of rots) {
         const v = await r.readVillage(snap.movements);
-        // Köye giden saldırı henüz savaşmadı: o seviyenin beklenen hoplit kaybı dönecek askerden düşülür.
-        if (v.attacking && returning[IB.HOPLITE]) {
+        // Köye giden saldırı henüz savaşmadı: o seviyenin beklenen kayıpları dönecek askerden düşülür.
+        if (v.attacking) {
           const cur = r.plan(v.level);
-          if (cur) returning[IB.HOPLITE] = Math.max(0, returning[IB.HOPLITE] - (cur.expectedLosses || 0));
+          if (cur)
+            for (const [id, n] of Object.entries(cur.expectedLosses || {}))
+              if (returning[id]) returning[id] = Math.max(0, returning[id] - n);
         }
         const p = r.stockPlan(v.next);
         if (!p.tiers.length) continue;

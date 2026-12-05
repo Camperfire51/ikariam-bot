@@ -47,33 +47,26 @@ Her kartta şu ayarlar var:
 - Ayarlar seçilince doğrulanır. Araştırılmamış birim engel değil (oyunda satın alınabiliyor): günlüğe bilgi düşer, kışla basamıyorsa elle alırsın; şehirde yeterince olunca saldırı gider. Max seviye kartta istenen an yükseltilebilir.
 
 ## Seviye tablosu
-Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler seviye seviye değil, **köy tipine göre aralık aralık** girilir: 1-9, 10-19, 20-29, 30-39 (sonra 40-49 ve 50). Her aralıkta köyün kralı, savaş alanı ve barbar birlikleri değişir (wiki: 1-9 mini alan, sadece sopalılar; 10-19 küçük alan, sur 1-8, koçbaşı; 20-29 küçük alan, sur 10-18, baltacılar; 30-39 orta alan, sur 20-28, yan safta bıçakçılar). Aralığın **bütün seviyelerine aynı askerler** gider; askerler aralığın son seviyesini rahat kesecek kadar yazılır (bol asker = az kayıp). Yükseltme durumu gibi otomatik bir hesap yoktur.
+Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler seviye seviye değil, **köy tipine göre aralık aralık** girilir: 1-9, 10-19, 20-29. Her aralıkta köyün kralı, savaş alanı ve barbar birlikleri değişir (wiki: 1-9 mini alan, sadece sopalılar; 10-19 küçük alan, sur 1-8, koçbaşı; 20-29 küçük alan, sur 10-18, baltacılar). **30-39 ve üstü şimdilik kapalı**: aralık eklenemez, max barbar seviyesi en fazla 29. Aralığın **bütün seviyelerine aynı askerler** gider; askerler aralığın son seviyesini rahat kesecek kadar yazılır (bol asker = az kayıp). Yükseltme durumu gibi otomatik bir hesap yoktur.
 
-- **+ Aralık ekle:** son aralığın bir üstünü, son aralığın askerleriyle ekler. ✕ ile aralık silinir.
+- **+ Aralık ekle:** silinmiş bir aralığı (en fazla 20-29'a kadar) son aralığın askerleriyle geri ekler. ✕ ile aralık silinir.
 - Her aralıkta **+ birim** ile istediğin kara birimini ekleyip sayısını yazarsın; birimin yanındaki ✕ onu çıkarır.
 - **Kayıp:** her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı; asker havuzu bu kadar fazlasını basar ve yoldaki (henüz savaşmamış) askerlerden düşer.
-- **Ganimet:** erken gönderimde askerlerin gemisine ek giden ganimet gemisi, **aralığın son seviyesi için**. Aralığın alt seviyelerinde köyün yağmalanabilir kaynağına göre (wiki tablosu, seviye 1-39) orantılı küçültülür; örn. 20-29 için 130 yazılıysa 20. seviyede 44 gider. Köy o an henüz kurulmadığı için yeni seviyenin kaynağı oyunda görünmez; bu yüzden ilk saldırıda bu değer kullanılır. Köy ayaktayken gönderilen saldırıda gemi köyün kaynağından otomatik hesaplanır.
+- **Ganimet:** erken gönderimde askerlerin gemisine ek giden ganimet gemisi, **aralığın son seviyesi için**. Aralığın alt seviyelerinde köyün yağmalanabilir kaynağına göre (wiki tablosu) orantılı küçültülür; örn. 20-29 için 130 yazılıysa 20. seviyede 44 gider. Köy o an henüz kurulmadığı için yeni seviyenin kaynağı oyunda görünmez; bu yüzden ilk saldırıda bu değer kullanılır. Köy ayaktayken gönderilen saldırıda gemi köyün kaynağından otomatik hesaplanır.
 - **Ek seferler:** tablonun üstündeki bu bölüme eklenen askerler, ilk saldırıdan sonra köyde kalan kaynak tek seferde alınabiliyorsa onu almaya gider (bkz. Akış). Alınamıyorsa şahmerdan taktiği uygulanır. Varsayılan: 1 hoplit.
 - Rotasyonlar 1-9 aralığından başlayıp boşluksuz tanımlı son aralığın sonuna kadar kullanabilir; arada eksik ya da askersiz aralık varsa tablo üstünde uyarı çıkar.
 - Değişiklik anında kaydedilir, tüm sekmeler aynı tabloyu kullanır; çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır. **Varsayılana dön** aşağıdaki tabloyu geri yükler.
-- **Eski tablodan geçiş:** ilk açılışta eski seviye seviye tablo varsa 1-9 aralığı onun 9. seviyesinden, 10-19 aralığı 19. seviyesinden alınır (eski kayıp hoplit sayısıdır). 20-29 ve 30-39 varsayılandır. Eski tablo silinmez ama artık kullanılmaz.
+- **Eski tablodan geçiş:** eski seviye seviye tablo varsa 1-9 aralığı onun 9. seviyesinden alınır (eski kayıp hoplit sayısıdır); 10-19'un ganimet gemisi eski 19. seviyeden gelir. Kayıtlı aralık tablosunda 10-19 ve 20-29 askerleri bir kez aşağıdaki düzenle değiştirildi (ganimet korunur), 30-39 silindi.
 
-**Varsayılan tablo** (20-29 ve 30-39 hesaptır, canlıda denenmedi; günlükteki kayıplara bakıp düzelt):
+**Varsayılan tablo** (10-19 ve 20-29 kullanıcının verdiği düzen; kayıplar bilinmiyor, günlüğe bakıp panelden gir):
 
 | Aralık | Askerler | Kayıp | Ganimet |
 |---|---|---|---|
 | 1-9 | 72 hoplit | – | 7 |
-| 10-19 | 194 hoplit + 12 mancınık | 48 hoplit | 38 |
-| 20-29 | 70 buhar devi, 60 kılıç ustası, 70 sülfür tüfekçi, 12 havan topu, 32 hekim, 32 aşçı | 10 buhar devi | 130 |
-| 30-39 | 100 buhar devi, 600 kılıç ustası, 147 sülfür tüfekçi, 18 havan topu, 32 hekim, 32 aşçı | 20 buhar devi, 60 kılıç ustası | 357 |
+| 10-19 | 160 buhar devi, 60 kılıç ustası, 35 sülfür tüfekçi, 12 hekim, 12 aşçı | – | 38 |
+| 20-29 | 400 buhar devi, 60 kılıç ustası, 70 sülfür tüfekçi, 24 hekim, 24 aşçı | – | 130 |
 
-Hesap (Ikariam wiki verisi): 20-29 küçük savaş alanı (ön saf 5 yuva = 50 buhar devi, yan saf 60, uzak menzil 35 tüfekçi, topçu 12); 30-39 orta alan (ön saf 70 buhar devi, yan saf 120, uzak menzil 49 tüfekçi, topçu 18).
-- Ön saf tamamen **buhar devi**: alanı dolduracak sayı + ölenlerin yerine geçecek yedek (kılıç ustası ön safa hiç geçmesin diye).
-- **Kılıç ustası** karşının yan safının 2 katı: 30-39 aralığında barbarın yan safı bıçakçılar (39. seviyede 300) → 600. 20-29 aralığında barbarın yan safı yok; kılıç ustaları yan safı doldurur (60) ve karşı ön safa vurur.
-- **Sülfür tüfekçinin** 3 atımlık cephanesi var; yedektekiler cephaneyi paylaşır, biten yedekten tamamlanır. Alan dolu x tahmini tur / 3: 20-29 için 35 x 6 / 3 = 70, 30-39 için 49 x 9 / 3 = 147.
-- Sur 20-29 aralığında 10-18, 30-39 aralığında 20-28 (24. seviyeden sonra koçbaşı işe yaramaz, mancınık çok yavaş) → **havan topu**, topçu alanını doldurur.
-- **Hekim** ve **aşçı** 32'şer (30 aşçı savaş boyunca morali %100 tutar). Not: hekim insanları iyileştirir; buhar devi makinedir, iyileşmez.
-- Havan topu, mancınık ve koçbaşı barbar savaşında ölmez (39. seviyeye kadar barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır.
+Düzenin mantığı: ön saf tamamen **buhar devi** (kılıç ustası ön safa geçmesin), **kılıç ustası** yan safı tutar, **sülfür tüfekçinin** 3 atımlık cephanesi biter, yedektekiler cephaneyi paylaşıp yerine girer. Kuşatma birimi (mancınık/havan topu) yok; surları buhar devleri ve tüfekçiler yıkar. Havan topu, mancınık ve koçbaşı eklenirse barbar savaşında ölmez sayılır (barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır.
 
 ## Akış
 - **Gönderim zamanı (otomatik, ayarı yok):** Askerler köy toparlandıktan rastgele 30-90 sn sonra varacak şekilde yola çıkar. Gönderim = köyün yeniden kurulacağı an − (limandaki sıra + yükleme + yolculuk). Hepsi oyundan okunur:

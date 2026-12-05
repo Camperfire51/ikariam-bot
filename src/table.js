@@ -1,4 +1,4 @@
-// Barbar köyü asker tablosu. Seviye seviye değil, köyün tipine göre aralık aralık tutulur: 1-9, 10-19, 20-29, 30-39 …
+// Barbar köyü asker tablosu. Seviye seviye değil, köyün tipine göre aralık aralık tutulur: 1-9, 10-19, 20-29 (30-39 ve üstü şimdilik kapalı)
 // (her aralıkta köyün kralı, savaş alanı ve birlik türleri değişir). Bir aralığın bütün seviyelerine aynı askerler gider;
 // askerler aralığın son seviyesini rahat kesecek kadar seçilir. Panelden düzenlenir ve localStorage'da tutulur.
 (() => {
@@ -46,8 +46,8 @@
   IB.UNIT_NAMES = Object.fromEntries(IB.LAND_UNITS);
 
   // ---------- Aralıklar ----------
-  // Aralık başlangıçları sabittir; 50. seviye (son) tek başına bir aralıktır.
-  IB.TIER_STARTS = [1, 10, 20, 30, 40, 50];
+  // Aralık başlangıçları sabittir. Şimdilik en fazla 20-29 (kullanıcı isteği: 30-39 ve üstü kapalı).
+  IB.TIER_STARTS = [1, 10, 20];
   IB.tierEnd = (from) => (from === 1 ? 9 : from >= 50 ? 50 : from + 9);
   IB.tierStartOf = (level) => [...IB.TIER_STARTS].reverse().find((s) => level >= s) || 1;
   IB.tierLabel = (from) => (from === IB.tierEnd(from) ? `${from}` : `${from}-${IB.tierEnd(from)}`);
@@ -69,25 +69,21 @@
   }
 
   // Varsayılan tablo: aralık başı, askerler, beklenen kayıp (birim başına), ganimet gemisi (aralığın son seviyesi için).
-  // 1-9 ve 10-19: eski tablonun 9. ve 19. seviyesi. 20-29 ve 30-39: wiki verisinden hesap (bkz. README, Seviye tablosu):
-  //  - Ön saf tamamen buhar devi (küçük savaş alanı 5 yuva x 10 = 50, orta 7 x 10 = 70) + ölenlerin yerine yedek.
-  //  - Kılıç ustası yan safları doldurur; 30-39'da karşının yan safı (bıçakçı, 39'da 300) x 2 = 600.
-  //  - Sülfür tüfekçinin 3 atımlık cephanesi var; yedektekiler cepheneyi paylaşır. Alan dolu (35 / 49) x tahmini tur / 3.
-  //  - Sur 10-28: havan topu (alanı doldurur: 12 / 18). Hekim ve aşçı 32'şer.
+  // 1-9: eski tablonun 9. seviyesi. 10-19 ve 20-29: kullanıcının verdiği düzen (ön saf buhar devi, yan saf kılıç ustası,
+  // uzak menzil sülfür tüfekçi, hekim ve aşçı). Kayıplar bilinmiyor (0); panelden girilir.
   const DEFAULT_TIERS = [
     { from: 1, units: { [HOPLITE]: 72 }, losses: {}, lootShips: 7 },
-    { from: 10, units: { [HOPLITE]: 194, [CATAPULT]: 12 }, losses: { [HOPLITE]: 48 }, lootShips: 38 },
     {
-      from: 20,
-      units: { [STEAM_GIANT]: 70, [SWORDSMAN]: 60, [CARABINEER]: 70, [MORTAR]: 12, [DOCTOR]: 32, [COOK]: 32 },
-      losses: { [STEAM_GIANT]: 10 },
-      lootShips: 130,
+      from: 10,
+      units: { [STEAM_GIANT]: 160, [SWORDSMAN]: 60, [CARABINEER]: 35, [DOCTOR]: 12, [COOK]: 12 },
+      losses: {},
+      lootShips: 38,
     },
     {
-      from: 30,
-      units: { [STEAM_GIANT]: 100, [SWORDSMAN]: 600, [CARABINEER]: 147, [MORTAR]: 18, [DOCTOR]: 32, [COOK]: 32 },
-      losses: { [STEAM_GIANT]: 20, [SWORDSMAN]: 60 },
-      lootShips: 357,
+      from: 20,
+      units: { [STEAM_GIANT]: 400, [SWORDSMAN]: 60, [CARABINEER]: 70, [DOCTOR]: 24, [COOK]: 24 },
+      losses: {},
+      lootShips: 130,
     },
   ];
 
@@ -117,8 +113,8 @@
     return out.sort((a, b) => a.from - b.from);
   }
 
-  // Tek seferlik geçiş: eski seviye seviye tablo varsa 1-9 aralığı onun 9. seviyesinden, 10-19 aralığı 19. seviyesinden
-  // alınır (eski kayıp hoplit sayısıydı). 20-29 ve 30-39 varsayılandır.
+  // Tek seferlik geçiş: eski seviye seviye tablo varsa 1-9 aralığı onun 9. seviyesinden alınır (eski kayıp hoplit
+  // sayısıydı); 10-19 ve 20-29 varsayılandır (10-19'un ganimet gemisi eski 19. seviyeden).
   try {
     if (localStorage.getItem(KEY) === null) {
       const old = JSON.parse(localStorage.getItem(OLD_KEY) || 'null');
@@ -128,13 +124,31 @@
           const r = old.find((x) => x && int(x.level) === level);
           if (!r || !Object.keys(cleanUnits(r.units)).length) continue;
           const t = tiers.find((x) => x.from === from);
+          if (r.lootShips !== undefined && r.lootShips !== null) t.lootShips = int(r.lootShips);
+          if (from !== 1) continue;
           t.units = cleanUnits(r.units);
           t.losses = int(r.losses) && t.units[HOPLITE] ? { [HOPLITE]: int(r.losses) } : {};
-          if (r.lootShips !== undefined && r.lootShips !== null) t.lootShips = int(r.lootShips);
         }
         localStorage.setItem(KEY, JSON.stringify(normalize(tiers)));
       }
     }
+  } catch (e) {}
+
+  // Tek seferlik (2026-12-05): kayıtlı aralık tablosunda 10-19 ve 20-29 askerleri yeni düzenle değiştirilir (ganimet
+  // korunur), 30-39 ve üstü silinir (normalize zaten atar).
+  const MIG2_KEY = 'ikabot.barbar.tiers.mig2';
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw && !localStorage.getItem(MIG2_KEY)) {
+      const rows = normalize(JSON.parse(raw));
+      for (const d of DEFAULT_TIERS.filter((x) => x.from !== 1)) {
+        const r = rows.find((x) => x.from === d.from);
+        if (r) Object.assign(r, { units: { ...d.units }, losses: { ...d.losses } });
+        else rows.push(JSON.parse(JSON.stringify(d)));
+      }
+      localStorage.setItem(KEY, JSON.stringify(normalize(rows)));
+    }
+    localStorage.setItem(MIG2_KEY, '1');
   } catch (e) {}
 
   IB.getTable = () => {

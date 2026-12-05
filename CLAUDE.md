@@ -48,10 +48,11 @@ günlükleri, canlı durumları, ayarları; gerekiyorsa akademi ekranının ham 
 oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
 
 ## Açık notlar
-- **Barbar asker tablosu aralık aralık** (`src/table.js`, anahtar `ikabot.barbar.tiers.v1`): 1-9, 10-19, 20-29, 30-39 …
-  (köy tipi/kral/savaş alanı değişimi, Ikariam wiki "Barbarian Kings"). 20-29 ve 30-39 varsayılanları wiki verisinden
-  hesap, canlıda denenmedi; hesap README'de. Kayıp birim başına (`losses: {birim: sayı}`). Eski seviye tablosu
-  (`ikabot.barbar.table.v1`) sadece ilk geçişte okunur (9. ve 19. seviye).
+- **Barbar asker tablosu aralık aralık** (`src/table.js`, anahtar `ikabot.barbar.tiers.v1`): 1-9, 10-19, 20-29
+  (köy tipi/kral/savaş alanı değişimi, Ikariam wiki "Barbarian Kings"). **30-39 ve üstü kullanıcı isteğiyle kapalı**
+  (`IB.TIER_STARTS = [1, 10, 20]`); açmak için kullanıcı ayrıca istemeli. 10-19 ve 20-29 askerleri kullanıcının verdiği
+  düzen (kuşatma birimi yok), canlıda denenmedi. Kayıp birim başına (`losses: {birim: sayı}`). Eski seviye tablosu
+  (`ikabot.barbar.table.v1`) sadece ilk geçişte okunur (9. seviye).
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in
   `src/rotation.js`). Ana saldırı dönünce köyde kalan kaynak tek seferde alınamıyorsa: 1 şahmerdan (köyün süresini
   uzatır), 60-90 sn sonra 30 hoplit + 12 havan topu (sayılar sabit, kullanıcı isteği), gemi yetmezse son tur tekrarlanır.

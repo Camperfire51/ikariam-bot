@@ -309,16 +309,25 @@
       slinger: '301', swordsman: '302', phalanx: '303', marksman: '304', mortar: '305', catapult: '306', ram: '307',
       steamgiant: '308', bombardier: '309', cook: '310', medic: '311', gyrocopter: '312', archer: '313', spearman: '315',
     };
-    G.plunderArmyFrom = (movements, cityId) => {
-      const out = {};
+    // Hareket başına: { units: {birim: sayı}, returning: dönüş yolunda mı (savaş olmuş, sayılar sağ kalanlar) }.
+    G.plunderMovementsFrom = (movements, cityId) => {
+      const out = [];
       for (const m of movements) {
         if (!m.isOwnArmyOrFleet || !m.origin || Number(m.origin.cityId) !== Number(cityId)) continue;
         if (!m.event || (m.event.missionIconClass !== 'plunder' && Number(m.event.mission) !== 13)) continue;
+        const units = {};
         for (const u of (m.army && m.army.units) || []) {
           const id = ARMY_CSS[u.cssClass];
-          if (id) out[id] = (out[id] || 0) + IB.parseGameInt(u.amount);
+          if (id) units[id] = (units[id] || 0) + IB.parseGameInt(u.amount);
         }
+        out.push({ units, returning: !!m.event.isFleetReturning, eventTime: Number(m.eventTime) });
       }
+      return out;
+    };
+    G.plunderArmyFrom = (movements, cityId) => {
+      const out = {};
+      for (const p of G.plunderMovementsFrom(movements, cityId))
+        for (const [id, n] of Object.entries(p.units)) out[id] = (out[id] || 0) + n;
       return out;
     };
 

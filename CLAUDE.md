@@ -58,6 +58,9 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   `src/rotation.js`). Ana saldırı dönünce köyde kaynak kaldıysa **her zaman** (miktar ne olursa olsun; eski "Ek
   seferler" seçeneği kullanıcı isteğiyle kaldırıldı, geri getirme): 1 şahmerdan (köyde dağılır, köyün süresini uzatır),
   60-90 sn sonra 30 hoplit + 12 havan topu (sayılar sabit, değiştirilemez, kullanıcı isteği), gemi yetmezse son tur tekrarlanır.
+  Canlıda taktik çalışıyor, hoplitlerden bazıları ölüyor: kayıp dönüş yolundaki hareketten ölçülüyor (`measureTacticLoss`,
+  `ikabot.barbar.tacticLoss.v1`, varsayılan 5); asker havuzu 30 + beklenen kaybı önceden basar. `isFleetReturning` ile dönüş
+  tespiti canlıda doğrulanmadı; günlükte "taktik N. tur kaybı" satırı çıkmıyorsa Günlük dökümünü iste.
   Doğrulanmamış: yalnız şahmerdanla yağma gönderilebiliyor mu, toparlanma bitişi gerçekten uzuyor mu (ilk tekrar turunda
   günlüğe "önce/şimdi" yazılır). Sorun çıkarsa Günlük dökümünü iste.
 - **Sömürgede liman kurma canlıda henüz doğrulanmadı** (`buildPorts` in `src/rotation.js`, `G.buildingGround`/

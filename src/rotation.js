@@ -26,6 +26,39 @@
   // 1 şahmerdan köye gider ve dağılır, bu köyün toparlanma süresini uzatır; 30 hoplit + 12 havan topu kalan malı alır.
   const TACTIC_RAM = Object.freeze({ '307': 1 }); // 1 Şahmerdan: köyün toparlanma süresini uzatır
   const TACTIC_UNITS = Object.freeze({ [IB.HOPLITE]: 30, '305': 12 }); // 30 Hoplit + 12 Havan topu: kalan kaynağı alır
+  // Taktiğin 30 hoplitinden bazıları ölebiliyor. Tur başına kayıp, taktik askerleri dönüş yolundayken hareket
+  // listesinden ölçülür (giden − dönen) ve tüm rotasyonlar için ortak saklanır; beklenen kayıp son 5 ölçümün en
+  // büyüğüdür. Hiç ölçüm yokken bu varsayılan kullanılır. Asker havuzu taktik için 30 + beklenen kayıp hoplit hazır
+  // tutar ve yoldaki taktik askerlerinden beklenen kaybı düşer: ölenlerin yerine gelecek hoplitler önceden basılır.
+  const TACTIC_LOSS_KEY = 'ikabot.barbar.tacticLoss.v1';
+  const TACTIC_LOSS_DEFAULT = { [IB.HOPLITE]: 5 };
+  const TACTIC_LOSS_KEEP = 5;
+  const readTacticLosses = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(TACTIC_LOSS_KEY) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  // Beklenen kayıp: { birim: sayı } (son ölçümlerin en büyüğü; ölçüm yoksa varsayılan).
+  IB.tacticExpectedLoss = () => {
+    const list = readTacticLosses();
+    if (!list.length) return { ...TACTIC_LOSS_DEFAULT };
+    const out = {};
+    for (const m of list) for (const [id, n] of Object.entries(m.lost || {})) out[id] = Math.max(out[id] || 0, n);
+    return out;
+  };
+  // Hareket taktiğin ordusu mu: sadece hoplit + havan topu, 12 havan topu, en fazla 30 hoplit.
+  const isTacticArmy = (units) => {
+    const ids = Object.keys(units);
+    return (
+      ids.length > 0 &&
+      ids.every((id) => id in TACTIC_UNITS) &&
+      units['305'] === TACTIC_UNITS['305'] &&
+      (units[IB.HOPLITE] || 0) <= TACTIC_UNITS[IB.HOPLITE]
+    );
+  };
   // Yan adaya yolculuk süresi oyunun saldırı formundan okunur; form henüz hiç açılmadıysa bu değer kullanılır
   // (barbar sömürgesi yan adada, yolculuk en fazla ~13 dk).
   const JOURNEY_DEFAULT = 13 * 60;
@@ -386,6 +419,8 @@
         const wait = await this.tacticAfterRam(snap);
         if (wait) return wait;
       }
+      // Taktiğin askerleri dönüş yolundaysa kaybı oyundan ölç (asker havuzu bir sonraki turun kaybını önceden basar).
+      this.measureTacticLoss(snap);
 
       // Sömürgeye giden/sömürgeden çıkan yağma dışı seferler (kaynak taşıma, mızrakçı konuşlandırma)
       // köyü ilgilendirmez; saldırıyı bekletmez.
@@ -784,6 +819,33 @@
       };
       if (!fits(this.journeyGuess())) return giveUp();
       return this.sendTacticPlunder(snap, bv, (journey) => fits(journey) || giveUp());
+    }
+
+    // Taktiğin son turunun askerleri dönüş yolundaysa (savaş olmuş, hareket listesi sağ kalanları gösterir) kaybı
+    // ölç ve kaydet. Her tur için bir kez; kayıp varsa asker havuzu hemen kontrol edilir (dönmeden yenisi basılsın).
+    measureTacticLoss(snap) {
+      const { cfg, st } = this;
+      const t = st.tactic;
+      if (!t || !t.count || t.lossMeasured === t.count) return;
+      const back = G.plunderMovementsFrom(snap.movements, cfg.originId).find((p) => p.returning && isTacticArmy(p.units));
+      if (!back) return;
+      const lost = {};
+      for (const [id, n] of Object.entries(TACTIC_UNITS)) {
+        const d = n - (back.units[id] || 0);
+        if (d > 0) lost[id] = d;
+      }
+      t.lossMeasured = t.count;
+      this.save();
+      const list = readTacticLosses();
+      list.push({ at: IB.now(), level: t.level, lost });
+      try {
+        localStorage.setItem(TACTIC_LOSS_KEY, JSON.stringify(list.slice(-TACTIC_LOSS_KEEP)));
+      } catch (e) {}
+      this.log(
+        `Şahmerdan taktiği ${t.count}. tur kaybı: ${Object.keys(lost).length ? IB.describeUnits(lost) : 'yok'}` +
+          ` (dönen: ${IB.describeUnits(back.units)}). Asker havuzu taktik için beklenen kaybı ${IB.describeUnits(IB.tacticExpectedLoss())} sayıyor.`
+      );
+      if (cfg.autoTrain) this.needStockCheck = true;
     }
 
     // 30 hoplit + 12 havan topu, köyde kalan kaynağın tamamını alacak kadar gemiyle (boşta o kadar yoksa hepsi).
@@ -1281,11 +1343,19 @@
         tiers.forEach((t, k) => merge(t, p.tiers[Math.min(k, p.tiers.length - 1)]));
         ranges.push(`R${r.id} sv ${p.from}${p.to > p.from ? '-' + p.to : ''}`);
       }
+      // Taktiğin yoldaki (henüz savaşmamış) askerlerinden beklenen kayıp düşülür: ölecekler "dönecek" sayılmaz.
+      const tacticLoss = IB.tacticExpectedLoss();
+      for (const p of G.plunderMovementsFrom(snap.movements, originId)) {
+        if (p.returning || !isTacticArmy(p.units)) continue;
+        for (const [id, n] of Object.entries(tacticLoss)) if (returning[id]) returning[id] = Math.max(0, returning[id] - n);
+      }
       // Şahmerdan taktiğinin askerleri (1 şahmerdan, 30 hoplit, 12 havan topu) de şehirde hazır olmalı; taktik sıradaki
-      // saldırıdan önce döndüğü için toplanmaz.
+      // saldırıdan önce döndüğü için toplanmaz. Ölebilen birimlere bir turun beklenen kaybı eklenir: kayıp önceden
+      // basılır, tekrar turu ya da sonraki taktik eksik asker beklemez.
       if (ranges.length) {
-        for (const set of [TACTIC_RAM, TACTIC_UNITS])
-          for (const [id, n] of Object.entries(set)) for (const t of tiers) t[id] = Math.max(t[id] || 0, n);
+        const tacticNeed = { ...TACTIC_RAM };
+        for (const [id, n] of Object.entries(TACTIC_UNITS)) tacticNeed[id] = n + (tacticLoss[id] || 0);
+        for (const [id, n] of Object.entries(tacticNeed)) for (const t of tiers) t[id] = Math.max(t[id] || 0, n);
       }
       const need = tiers[tiers.length - 1];
       if (!Object.keys(need).length) return;

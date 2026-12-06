@@ -23,15 +23,15 @@
   const MAX_PORTS = 2; // bir şehirde en fazla 2 ticaret limanı olur
   const FOLLOW_MARGIN = 180; // köydeki kaynağa giden seferler köy yeniden kurulmadan en az bu kadar önce varmalı
   // Şahmerdan taktiği (bkz. followUp): sayılar SABİT, ayar değil, değiştirilmez (kullanıcı isteği):
-  // 1 şahmerdan köye gider ve dağılır, bu köyün toparlanma süresini uzatır; 30 hoplit + 12 havan topu kalan malı alır.
-  const TACTIC_RAM = Object.freeze({ '307': 1 }); // 1 Şahmerdan: köyün toparlanma süresini uzatır
+  // 1 şahmerdan köye gider (köyün toparlanma süresini uzatır) ve geri döner; 30 hoplit + 12 havan topu kalan malı alır.
+  const TACTIC_RAM = Object.freeze({ '307': 1 }); // 1 Şahmerdan: köyün toparlanma süresini uzatır, geri döner
   const TACTIC_UNITS = Object.freeze({ [IB.HOPLITE]: 30, '305': 12 }); // 30 Hoplit + 12 Havan topu: kalan kaynağı alır
-  // Taktiğin 30 hoplitinden bazıları ölebiliyor. Tur başına kayıp, taktik askerleri dönüş yolundayken hareket
-  // listesinden ölçülür (giden − dönen) ve tüm rotasyonlar için ortak saklanır; beklenen kayıp son 5 ölçümün en
-  // büyüğüdür. Hiç ölçüm yokken bu varsayılan kullanılır. Asker havuzu taktik için 30 + beklenen kayıp hoplit hazır
-  // tutar ve yoldaki taktik askerlerinden beklenen kaybı düşer: ölenlerin yerine gelecek hoplitler önceden basılır.
+  // Taktiğin 30 hoplitinden her turda birkaçı ölüyor. Sabit kabul (kullanıcı isteği, sonra güncellenebilir): tur başına
+  // 3 hoplit. Her tur gönderilir gönderilmez (otomatik basım açıksa) bu 3 hoplit hemen kışlaya verilir (bkz.
+  // trainTacticReplacement); asker havuzu yoldaki taktik ordusundan bu kaybı düşer, böylece aynı kayıp iki kez basılmaz.
+  // Gerçek kayıp yine dönüş yolunda ölçülüp günlüğe yazılır ve saklanır (değeri sonra güncellemek için bilgi).
+  const TACTIC_REPLACE = Object.freeze({ [IB.HOPLITE]: 3 });
   const TACTIC_LOSS_KEY = 'ikabot.barbar.tacticLoss.v1';
-  const TACTIC_LOSS_DEFAULT = { [IB.HOPLITE]: 5 };
   const TACTIC_LOSS_KEEP = 5;
   const readTacticLosses = () => {
     try {
@@ -41,14 +41,8 @@
       return [];
     }
   };
-  // Beklenen kayıp: { birim: sayı } (son ölçümlerin en büyüğü; ölçüm yoksa varsayılan).
-  IB.tacticExpectedLoss = () => {
-    const list = readTacticLosses();
-    if (!list.length) return { ...TACTIC_LOSS_DEFAULT };
-    const out = {};
-    for (const m of list) for (const [id, n] of Object.entries(m.lost || {})) out[id] = Math.max(out[id] || 0, n);
-    return out;
-  };
+  // Beklenen kayıp: { birim: sayı } — sabit (TACTIC_REPLACE).
+  IB.tacticExpectedLoss = () => ({ ...TACTIC_REPLACE });
   // Hareket taktiğin ordusu mu: sadece hoplit + havan topu, 12 havan topu, en fazla 30 hoplit.
   const isTacticArmy = (units) => {
     const ids = Object.keys(units);
@@ -626,8 +620,8 @@
 
     // ---------- Köyde kalan kaynak: şahmerdan taktiği ----------
     // Ana saldırının gemisi yetmediyse köyde kaynak kalır. Köy yıkıkken (barbar ordusu yok edilmiş) kalan kaynak her
-    // zaman şahmerdan taktiğiyle alınır (başka yol yok, kullanıcı isteği): önce 1 şahmerdan yollanır (köyde dağılır,
-    // köyün toparlanma süresini uzatır), yola çıkmasından 60-90 sn sonra 30 hoplit + 12 havan topu kalan kaynağın
+    // zaman şahmerdan taktiğiyle alınır (başka yol yok, kullanıcı isteği): önce 1 şahmerdan yollanır (köyün toparlanma
+    // süresini uzatır, sonra geri döner), yola çıkmasından 60-90 sn sonra 30 hoplit + 12 havan topu kalan kaynağın
     // tamamını alacak kadar gemiyle gider. Gemi yetmediyse dönünce sadece bu son tur tekrarlanır. Birlik sayıları
     // sabittir (ayar değil). Her şey her seferde oyundan okunur (köy penceresi arka planda), kayıt kullanılmaz. Biri
     // dönmeden diğeri gitmez (barbar adasında hareketimiz varken tick bekler): ana saldırı eve döndükten sonra başlar.
@@ -843,9 +837,44 @@
       } catch (e) {}
       this.log(
         `Şahmerdan taktiği ${t.count}. tur kaybı: ${Object.keys(lost).length ? IB.describeUnits(lost) : 'yok'}` +
-          ` (dönen: ${IB.describeUnits(back.units)}). Asker havuzu taktik için beklenen kaybı ${IB.describeUnits(IB.tacticExpectedLoss())} sayıyor.`
+          ` (dönen: ${IB.describeUnits(back.units)}). Her turda ${IB.describeUnits(TACTIC_REPLACE)} gönderir göndermez basılıyor (sabit).`
       );
       if (cfg.autoTrain) this.needStockCheck = true;
+    }
+
+    // Taktik turu gönderildi: ölecek hoplitlerin yerine gelecekler hemen kışlaya verilir (otomatik basım açıksa).
+    // Basılamazsa (kaynak, kuyruk vb.) sadece günlüğe yazılır; asker havuzu bir sonraki kontrolde eksiği tamamlar.
+    async trainTacticReplacement() {
+      const { cfg } = this;
+      if (!cfg.autoTrain) return;
+      const what = IB.describeUnits(TACTIC_REPLACE);
+      try {
+        const city = await G.city(cfg.originId);
+        const barracks = G.findBuilding(city, 'barracks');
+        if (!barracks || barracks.building.includes('constructionSite')) {
+          this.log(`Taktik kaybı için ${what} basılamadı: kışla yok ya da geliştiriliyor; asker havuzu sonra tamamlar.`, 'warn');
+          return;
+        }
+        const info = await G.barracksInfo(cfg.originId, barracks.index);
+        if (info.queue.length >= QUEUE_MAX) {
+          this.log(`Taktik kaybı için ${what} basılamadı: kışla kuyruğu dolu; asker havuzu sonra tamamlar.`, 'warn');
+          return;
+        }
+        const order = G.affordable(info, { ...TACTIC_REPLACE });
+        if (!Object.keys(order).length) {
+          this.log(`Taktik kaybı için ${what} basılamadı: şehirde kaynak/vatandaş yetmiyor; asker havuzu sonra tamamlar.`, 'warn');
+          return;
+        }
+        const res = await G.trainUnits({ cityId: cfg.originId, position: barracks.index, units: order, info });
+        if (!res.ok) {
+          this.log(`Taktik kaybı için ${what} basılamadı: ${res.errors.join(' / ')}; asker havuzu sonra tamamlar.`, 'warn');
+          return;
+        }
+        this.log(`Taktik kaybı için ${IB.describeUnits(order)} kışlaya verildi.`);
+      } catch (e) {
+        if (!(e instanceof GameError)) throw e;
+        this.log(`Taktik kaybı için ${what} basılamadı: ${e.message}; asker havuzu sonra tamamlar.`, 'warn');
+      }
     }
 
     // 30 hoplit + 12 havan topu, köyde kalan kaynağın tamamını alacak kadar gemiyle (boşta o kadar yoksa hepsi).
@@ -895,6 +924,7 @@
           (total < need ? `; gemi yetmedi (${need} gerekli, ${free} boşta), dönünce bu tur tekrarlanacak` : '') +
           `, yolculuk ${fmtDur(form.journeyTime || 0)}.`
       );
+      await this.trainTacticReplacement();
       this.needStockCheck = true;
       return 60;
     }
@@ -1334,10 +1364,7 @@
             for (const [id, n] of Object.entries(cur.expectedLosses || {}))
               if (returning[id]) returning[id] = Math.max(0, returning[id] - n);
         }
-        // Şahmerdan taktiğinin şahmerdanı köyde dağılır, geri dönmez: yoldayken "dönecek" sayılmaz, yenisi basılır.
-        const tac = r.st.tactic;
-        if (tac && tac.ramArrive && IB.now() < tac.ramArrive)
-          for (const [id, n] of Object.entries(TACTIC_RAM)) if (returning[id]) returning[id] = Math.max(0, returning[id] - n);
+        // Şahmerdan taktiğinin şahmerdanı geri döner: yoldayken "dönecek" sayılır, yenisi basılmaz.
         const p = r.stockPlan(v.next);
         if (!p.tiers.length) continue;
         tiers.forEach((t, k) => merge(t, p.tiers[Math.min(k, p.tiers.length - 1)]));
@@ -1350,12 +1377,9 @@
         for (const [id, n] of Object.entries(tacticLoss)) if (returning[id]) returning[id] = Math.max(0, returning[id] - n);
       }
       // Şahmerdan taktiğinin askerleri (1 şahmerdan, 30 hoplit, 12 havan topu) de şehirde hazır olmalı; taktik sıradaki
-      // saldırıdan önce döndüğü için toplanmaz. Ölebilen birimlere bir turun beklenen kaybı eklenir: kayıp önceden
-      // basılır, tekrar turu ya da sonraki taktik eksik asker beklemez.
+      // saldırıdan önce döndüğü için toplanmaz. Ölecek 3 hoplit her tur gönderilince hemen basılır (trainTacticReplacement).
       if (ranges.length) {
-        const tacticNeed = { ...TACTIC_RAM };
-        for (const [id, n] of Object.entries(TACTIC_UNITS)) tacticNeed[id] = n + (tacticLoss[id] || 0);
-        for (const [id, n] of Object.entries(tacticNeed)) for (const t of tiers) t[id] = Math.max(t[id] || 0, n);
+        for (const [id, n] of Object.entries({ ...TACTIC_RAM, ...TACTIC_UNITS })) for (const t of tiers) t[id] = Math.max(t[id] || 0, n);
       }
       const need = tiers[tiers.length - 1];
       if (!Object.keys(need).length) return;

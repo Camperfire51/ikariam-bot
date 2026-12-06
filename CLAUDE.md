@@ -56,10 +56,11 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   (`ikabot.barbar.table.v1`) sadece ilk geçişte okunur (9. seviye).
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in
   `src/rotation.js`). Ana saldırı dönünce köyde kaynak kaldıysa **her zaman** (miktar ne olursa olsun; eski "Ek
-  seferler" seçeneği kullanıcı isteğiyle kaldırıldı, geri getirme): 1 şahmerdan (köyde dağılır, köyün süresini uzatır),
+  seferler" seçeneği kullanıcı isteğiyle kaldırıldı, geri getirme): 1 şahmerdan (köyün süresini uzatır, geri döner; tekrar basılmaz),
   60-90 sn sonra 30 hoplit + 12 havan topu (sayılar sabit, değiştirilemez, kullanıcı isteği), gemi yetmezse son tur tekrarlanır.
-  Canlıda taktik çalışıyor, hoplitlerden bazıları ölüyor: kayıp dönüş yolundaki hareketten ölçülüyor (`measureTacticLoss`,
-  `ikabot.barbar.tacticLoss.v1`, varsayılan 5); asker havuzu 30 + beklenen kaybı önceden basar. `isFleetReturning` ile dönüş
+  Canlıda taktik çalışıyor, hoplitlerden bazıları ölüyor: kayıp şimdilik sabit 3 hoplit (`TACTIC_REPLACE`, kullanıcı
+  isteği): her tur gönderilince hemen 3 hoplit basılır (`trainTacticReplacement`); gerçek kayıp yine dönüş yolunda ölçülüp
+  günlüğe yazılır (`measureTacticLoss`, `ikabot.barbar.tacticLoss.v1`). `isFleetReturning` ile dönüş
   tespiti canlıda doğrulanmadı; günlükte "taktik N. tur kaybı" satırı çıkmıyorsa Günlük dökümünü iste.
   Doğrulanmamış: yalnız şahmerdanla yağma gönderilebiliyor mu, toparlanma bitişi gerçekten uzuyor mu (ilk tekrar turunda
   günlüğe "önce/şimdi" yazılır). Sorun çıkarsa Günlük dökümünü iste.

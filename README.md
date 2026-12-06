@@ -51,14 +51,14 @@ Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler seviye seviye de�
 
 - **+ Aralık ekle:** silinmiş bir aralığı (en fazla 20-29'a kadar) son aralığın askerleriyle geri ekler. ✕ ile aralık silinir.
 - Her aralıkta **+ birim** ile istediğin kara birimini ekleyip sayısını yazarsın; birimin yanındaki ✕ onu çıkarır.
-- **Kayıp:** her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı; asker havuzu bu kadar fazlasını basar ve yoldaki (henüz savaşmamış) askerlerden düşer.
+- **Kayıp:** her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı; asker havuzu bu kadar fazlasını basar ve yoldaki (henüz savaşmamış) askerlerden düşer. **Bot bunu kendisi doldurur:** her ana saldırının askerleri dönüş yolundayken hareket listesinden sağ kalanlar okunur, ölenler (gönderilen − dönen) günlüğe yazılır ve saklanır (`ikabot.barbar.losses.v1`, son 60 ölçüm). Aralığın kaybı, o aralıktaki son 5 ölçümde her birimden ölenlerin en büyüğü olur (aralığa hep aynı askerler gider, üst seviyeler daha çok kayıp verir; eksik basmaktansa biraz fazla). Kayıp ölçülünce asker havuzu hemen kontrol edilir ve ölecekleri önceden basar. Elle de değiştirilebilir, sonraki ölçüm üzerine yazar; hiç ölçülmemiş birimin (sonradan eklenen) elle girilen değeri korunur. Aralık başlığında kaç ölçüm olduğu görünür. Askerlerin hepsi ölürse dönen hareket olmaz, o saldırı ölçülemez.
 - **Ganimet gemisi otomatik**, tabloda yazılmaz: askerlerin yükü + köydeki kaynak (bkz. Akış). Erken gönderimde köy henüz kurulmadığı için yeni seviyenin kaynağı oyunda görünmez; o seviyenin kaynağı bota gömülü tablodan alınır (Ikariam wiki, seviye 1-39; örn. 20. seviye 21.801, 29. seviye 65.000).
 - **Köyde kalan mal** için tabloda ayar yok: her zaman şahmerdan taktiği uygulanır (bkz. Akış). Eski "Ek seferler" bölümü kaldırıldı.
 - Rotasyonlar 1-9 aralığından başlayıp boşluksuz tanımlı son aralığın sonuna kadar kullanabilir; arada eksik ya da askersiz aralık varsa tablo üstünde uyarı çıkar.
 - Değişiklik anında kaydedilir, tüm sekmeler aynı tabloyu kullanır; çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır. **Varsayılana dön** aşağıdaki tabloyu geri yükler.
 - **Eski tablodan geçiş:** eski seviye seviye tablo varsa 1-9 aralığı onun 9. seviyesinden alınır (eski kayıp hoplit sayısıdır); Kayıtlı aralık tablosunda 10-19 ve 20-29 askerleri bir kez aşağıdaki düzenle değiştirildi, 30-39 silindi. Mancınık artık kullanılmıyor: kayıtlı tablodaki mancınıklar bir kez havan topuna çevrildi, 10-19 ve 20-29'da havan topu yoksa 12 eklendi. (Mancınık birim listesinde durur.)
 
-**Varsayılan tablo** (10-19 ve 20-29 kullanıcının verdiği düzen; kayıplar bilinmiyor, günlüğe bakıp panelden gir):
+**Varsayılan tablo** (10-19 ve 20-29 kullanıcının verdiği düzen; kayıplar başta bilinmiyor, saldırılar döndükçe bot ölçüp kendisi yazar):
 
 | Aralık | Askerler | Kayıp |
 |---|---|---|

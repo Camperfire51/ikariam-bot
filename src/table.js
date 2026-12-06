@@ -214,6 +214,61 @@
     return { level, tier: row.from, units: { ...row.units }, expectedLosses: { ...row.losses }, expectedLoot: IB.villageLoot(level) };
   };
 
+  // ---------- Ölçülen kayıplar ----------
+  // Her ana saldırının askerleri dönerken (savaştan sonra) sağ kalanlar oyundan okunur, ölenler burada saklanır
+  // (bkz. rotation.js measureMainLoss). Tablodaki "kayıp" otomatik doldurulur: aralığın son LOSS_SAMPLES ölçümünde o
+  // birimden ölenlerin en büyüğü (aralığa hep aynı askerler gider, üst seviyeler daha çok kayıp verir; eksik basmaktansa
+  // biraz fazla). Hiç ölçülmemiş birimin (sonradan eklenen) elle girilmiş değeri korunur.
+  const LOSS_KEY = 'ikabot.barbar.losses.v1';
+  const LOSS_KEEP = 60;
+  const LOSS_SAMPLES = 5;
+  IB.LOSS_SAMPLES = LOSS_SAMPLES;
+  IB.getLossLog = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(LOSS_KEY) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) {
+      return [];
+    }
+  };
+
+  // Aralığın ölçülmüş kaybı: { losses: { birim: sayı }, count: ölçüm sayısı } ya da hiç ölçüm yoksa null.
+  IB.measuredLosses = (from) => {
+    const samples = IB.getLossLog().filter((x) => x && x.tier === from).slice(-LOSS_SAMPLES);
+    if (!samples.length) return null;
+    const losses = {};
+    for (const s of samples) for (const id of Object.keys(s.sent || {})) losses[id] = Math.max(losses[id] || 0, int((s.lost || {})[id]));
+    return { losses, count: samples.length };
+  };
+
+  // Ölçümü tablonun o aralığına yazar. Dönüş: { from, before, after, count } ya da aralık tabloda yoksa null.
+  IB.applyMeasuredLosses = (from) => {
+    const m = IB.measuredLosses(from);
+    const rows = IB.getTable();
+    const row = rows.find((r) => r.from === from);
+    if (!m || !row) return null;
+    const before = { ...row.losses };
+    const after = {};
+    for (const [id, n] of Object.entries(row.units)) {
+      const v = id in m.losses ? Math.min(m.losses[id], n) : before[id] || 0;
+      if (v > 0) after[id] = v;
+    }
+    row.losses = after;
+    IB.saveTable(rows);
+    return { from, before, after, count: m.count };
+  };
+
+  // Bir saldırının ölçülen kaybını saklar ve tabloyu günceller.
+  IB.recordLoss = ({ level, sent, lost }) => {
+    const tier = IB.tierStartOf(level);
+    const list = IB.getLossLog();
+    list.push({ at: Date.now(), level, tier, sent: cleanUnits(sent), lost: cleanUnits(lost) });
+    try {
+      localStorage.setItem(LOSS_KEY, JSON.stringify(list.slice(-LOSS_KEEP)));
+    } catch (e) {}
+    return IB.applyMeasuredLosses(tier);
+  };
+
   IB.describeUnits = (u) =>
     Object.entries(u)
       .map(([id, n]) => `${n} ${IB.UNIT_NAMES[id] || id}`)

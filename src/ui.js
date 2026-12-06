@@ -69,7 +69,7 @@
       </div>
       <div class="status" id="passiveNote" style="display:none">Bot başka bir sekmede çalışıyor. Bu sekme sadece durumu gösterir; ayarları çalışan sekmeden yap.</div>
       <div class="tbl" id="tbl" style="display:none">
-        <div class="tbl-note">Askerler köy tipine göre aralık aralık girilir (1-9, 10-19, 20-29; 30-39 ve üstü şimdilik kapalı; her aralıkta köyün kralı, savaş alanı ve birlikleri değişir). Aralığın bütün seviyelerine tam olarak buradaki askerler gider, bu yüzden aralığın son seviyesini rahat kesecek kadar yaz. Kayıp: her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı (asker havuzu buna göre fazladan basar). Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
+        <div class="tbl-note">Askerler köy tipine göre aralık aralık girilir (1-9, 10-19, 20-29; 30-39 ve üstü şimdilik kapalı; her aralıkta köyün kralı, savaş alanı ve birlikleri değişir). Aralığın bütün seviyelerine tam olarak buradaki askerler gider, bu yüzden aralığın son seviyesini rahat kesecek kadar yaz. Kayıp: her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı. Bunu bot kendisi doldurur: her saldırının askerleri dönerken kaç tanesinin öldüğünü oyundan ölçer ve aralığın son 5 ölçümünün en büyüğünü yazar; asker havuzu ölecekleri buna göre önceden basar. Elle de değiştirebilirsin, sonraki ölçüm üzerine yazar. Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
         <div class="tbl-note"><b>Köyde kalan mal:</b> saldırıdan sonra köyde kaynak kaldıysa askerler dönünce her zaman şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyün süresini uzatır, sonra geri döner; yenisi basılmaz), 60-90 sn sonra 30 hoplit + 12 havan topu kalan malın tamamını alacak kadar gemiyle gider; gönderilir gönderilmez ölecek hoplitlerin yerine 3 hoplit basılır. Gemi yetmezse dönünce bu tur tekrarlanır. Sayılar sabittir, değiştirilemez. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
         <div class="tbl-note" id="tblInfo"></div>
         <div id="tblRows" style="display:grid;gap:5px"></div>
@@ -264,7 +264,7 @@
         <div class="lv-unit" data-u>
           <select data-t="unit">${unitOptions(id)}</select>
           <input type="number" data-t="count" min="0" value="${n}" title="Gidecek sayı">
-          ${losses ? `<span>kayıp</span><input type="number" data-t="loss" min="0" value="${losses[id] || 0}" title="Bu birimden ölmesi beklenen (asker havuzu fazladan basar)">` : ''}
+          ${losses ? `<span>kayıp</span><input type="number" data-t="loss" min="0" value="${losses[id] || 0}" title="Bu birimden saldırı başına ölmesi beklenen. Bot her saldırıdan sonra oyundan ölçüp otomatik doldurur (son 5 ölçümün en büyüğü); asker havuzu bu kadar fazladan basar.">` : ''}
           <button class="danger" data-a="delUnit" title="Birimi çıkar">✕</button>
         </div>`
       )
@@ -294,10 +294,15 @@
 
   function tierHtml(r) {
     const units = unitsHtml(r.units, r.losses);
+    const m = IB.measuredLosses(r.from);
+    const note = m
+      ? `<span title="Kayıplar bot tarafından oyundan ölçülüp yazılıyor (son ${IB.LOSS_SAMPLES} ölçümün en büyüğü)">kayıp: ${m.count} ölçüm</span>`
+      : '<span title="Bu aralıkta henüz saldırı dönmedi; ilk saldırının askerleri dönerken kayıp ölçülüp yazılır">kayıp henüz ölçülmedi</span>';
     return `
       <div class="lv" data-lv data-from="${r.from}">
         <div class="lv-head">
           <b>Seviye ${IB.tierLabel(r.from)}</b>
+          ${note}
           <button class="danger" data-a="delRow" title="Aralığı sil">✕</button>
         </div>
         ${units || '<div class="tbl-note err">Bu aralıkta asker yok; aralık kullanılamaz.</div>'}

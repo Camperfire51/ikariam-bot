@@ -52,6 +52,11 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   rotasyon sadece Başlat'a basılınca çalışır; yeni rotasyon durmuş gelir. `enabled` alanı olmayan eski kayıtta ayarı seçili
   rotasyon çalışıyor sayılır (`cfgOf`, kullanıcı isteği: güncellemede çalışanlar durmasın). Diğer botlarda Başlat/Durdur yok,
   sadece Açık tiki.
+- **Ana saldırı kayıpları otomatik ölçülüyor, canlıda henüz doğrulanmadı** (`measureMainLoss` in `src/rotation.js`,
+  `IB.recordLoss`/`IB.applyMeasuredLosses` in `src/table.js`, anahtar `ikabot.barbar.losses.v1`): dönüş yolundaki
+  ordu (`isFleetReturning`, bu adadan, sadece gönderilen birimler) okunur, kayıp = gönderilen − dönen. Tablodaki aralık kaybı =
+  son 5 ölçümün birim başına en büyüğü (kullanıcı isteği: kayıplar otomatik dolsun, bot kendi bassın). Günlükte
+  "Seviye N kaybı (oyundan ölçüldü)" satırı çıkmıyorsa Günlük dökümünü iste.
 - **Barbar asker tablosu aralık aralık** (`src/table.js`, anahtar `ikabot.barbar.tiers.v1`): 1-9, 10-19, 20-29
   (köy tipi/kral/savaş alanı değişimi, Ikariam wiki "Barbarian Kings"). **30-39 ve üstü kullanıcı isteğiyle kapalı**
   (`IB.TIER_STARTS = [1, 10, 20]`); açmak için kullanıcı ayrıca istemeli. 10-19 ve 20-29 askerleri kullanıcının verdiği

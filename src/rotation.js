@@ -434,6 +434,8 @@
       }
       // Taktiğin askerleri dönüş yolundaysa kaybı oyundan ölç (asker havuzu bir sonraki turun kaybını önceden basar).
       this.measureTacticLoss(snap);
+      // Ana saldırının askerleri dönüş yolundaysa kaybı ölç; seviye tablosundaki kayıp otomatik güncellenir.
+      this.measureMainLoss(snap);
 
       // Sömürgeye giden/sömürgeden çıkan yağma dışı seferler (kaynak taşıma, mızrakçı konuşlandırma)
       // köyü ilgilendirmez; saldırıyı bekletmez.
@@ -832,6 +834,48 @@
       };
       if (!fits(this.journeyGuess())) return giveUp();
       return this.sendTacticPlunder(snap, bv, (journey) => fits(journey) || giveUp());
+    }
+
+    // Ana saldırının askerleri dönüş yolundaysa (savaş olmuş, hareket listesi sağ kalanları gösterir) kaybı ölç, sakla ve
+    // seviye tablosundaki o aralığın "kayıp" değerini otomatik güncelle (bkz. IB.recordLoss); asker havuzu ölecekleri
+    // buna göre önceden basar. Her saldırı için bir kez. Askerlerin hepsi öldüyse dönen hareket olmaz, ölçülemez.
+    // Dönen ordu bu rotasyonun adasından, bu kaynak şehirden olmalı ve sadece gönderilen birimlerden oluşmalı
+    // (taktiğin ordusu ya da tek dönen şahmerdan karışmasın).
+    measureMainLoss(snap) {
+      const { cfg, st } = this;
+      const la = st.lastAttack;
+      if (!la || la.lossMeasured || !la.units || !Object.keys(la.units).length) return;
+      const sent = la.units;
+      const mine = G.plunderMovementsFrom(G.ownMovementsForIsland(snap.movements, cfg.targetIslandId), cfg.originId);
+      const back = mine.find((p) => {
+        const ids = Object.keys(p.units);
+        return (
+          p.returning &&
+          !isTacticArmy(p.units) &&
+          ids.length > 0 &&
+          ids.every((id) => sent[id] && p.units[id] <= sent[id]) &&
+          ids.some((id) => !IB.SIEGE_UNITS.has(id))
+        );
+      });
+      if (!back) return;
+      const lost = {};
+      for (const [id, n] of Object.entries(sent)) {
+        const d = n - (back.units[id] || 0);
+        if (d > 0) lost[id] = d;
+      }
+      la.lossMeasured = true;
+      la.lost = lost;
+      this.save();
+      const res = IB.recordLoss({ level: la.level, sent, lost });
+      const fmt = (u) => (Object.keys(u).length ? IB.describeUnits(u) : 'yok');
+      this.log(
+        `Seviye ${la.level} kaybı (oyundan ölçüldü): ${fmt(lost)} (dönen: ${IB.describeUnits(back.units)}).` +
+          (res
+            ? ` Seviye ${IB.tierLabel(res.from)} aralığının kaybı otomatik güncellendi: ${fmt(res.after)}` +
+              ` (son ${res.count} ölçümün en büyüğü${JSON.stringify(res.before) !== JSON.stringify(res.after) ? '; önce: ' + fmt(res.before) : ''}).`
+            : '')
+      );
+      if (cfg.autoTrain) this.needStockCheck = true;
     }
 
     // Taktiğin son turunun askerleri dönüş yolundaysa (savaş olmuş, hareket listesi sağ kalanları gösterir) kaybı

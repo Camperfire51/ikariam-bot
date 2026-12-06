@@ -92,8 +92,12 @@
       this.wake();
     },
     remove(id) {
+      const it = this.items.find((i) => i.id === id);
       this.items = this.items.filter((i) => i.id !== id);
+      // Sıradaki iş beklemeden ele alınsın (silinen iş takılıydıysa şehir 30 dk beklemesin).
+      if (it) this.nextAt[it.cityId] = 0;
       this.save();
+      this.wake();
     },
     // Aynı şehrin sırası içinde bir yukarı/aşağı taşı.
     move(id, dir) {

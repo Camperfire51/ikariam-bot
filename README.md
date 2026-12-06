@@ -33,7 +33,7 @@ Notlar:
 - Depo herkese açıktır; içine şifre, oturum bilgisi ya da kişisel veri koyma. GitHub hesabında iki adımlı doğrulama açık olsun: buraya konan kod herkesin oyununda çalışır.
 
 ## Kullanım
-Panelde her barbar rotasyonu için ayrı bir kart var. **+ Rotasyon ekle** ile istediğin kadar rotasyon açabilirsin. Başlat/Durdur yoktur: kartta kaynak şehir ve barbar sömürgesi seçilince rotasyon (panelin **Açık** tiki açıksa) kendiliğinden çalışır. Ayar değişince yeniden doğrulanıp yeni ayarla devam eder. Rotasyonlar aynı anda çalışır.
+Panelde her barbar rotasyonu için ayrı bir kart var. **+ Rotasyon ekle** ile istediğin kadar rotasyon açabilirsin. Her kartın başlığında **Başlat / Durdur** düğmesi var. Rotasyon sadece **Başlat**'a basılınca çalışır: önce kaynak şehir ve barbar sömürgesini seç, sonra Başlat'a bas (ayarlar oyundan okunup doğrulanır). **Durdur**'a basılınca o rotasyon bir sonraki işlemden itibaren hiçbir şey göndermez, asker havuzu onun için asker basmaz; o an yapılmakta olan tek işlem yarıda kesilmez. Kayıtlar silinmez, Başlat'la oyundan taze okuyarak devam eder. Yeni eklenen rotasyon durmuş hâlde gelir. Bu düğmenin geldiği güncellemeden önce çalışan (kaynak şehri ve sömürgesi seçili) rotasyonlar çalışmaya devam eder. Panelin **Açık** tiki bütün barbar botunu ayrıca kapatır; rotasyonların Başlat/Durdur hâli korunur. Çalışırken ayar değişince yeniden doğrulanıp yeni ayarla devam eder. Rotasyonlar aynı anda çalışır.
 
 - Her rotasyonun kendi barbar sömürgesi ve adası olmalı. Aynı sömürge ya da aynı ada iki rotasyonda kullanılamaz.
 - İki rotasyon aynı kaynak şehri kullanabilir; o zaman askerleri ve kışlayı paylaşırlar.
@@ -44,7 +44,7 @@ Her kartta şu ayarlar var:
 - **Kaynak şehir:** askerlerin çıkacağı ana şehir.
 - **Barbar sömürgesi:** barbar köyü vurulacak adadaki geçici sömürge.
 - **Hangi seviyeye kadar:** ayrı bir "max seviye" ayarı yok. Rotasyon, seviye tablosunda 1-9'dan başlayıp arada boşluk olmadan askeri tanımlı son aralığın sonuna kadar vurur (şu an en fazla 29), sonra uyarı verip bekler (ara ara bakar). Tabloya sonraki aralık eklenince rotasyon kendiliğinden oradan devam eder.
-- Ayarlar seçilince doğrulanır. Araştırılmamış birim engel değil (oyunda satın alınabiliyor): günlüğe bilgi düşer, kışla basamıyorsa elle alırsın; şehirde yeterince olunca saldırı gider.
+- Ayarlar Başlat'a basılınca (çalışırken değişince de) doğrulanır. Durmuş rotasyon çakışma kontrolünde sayılmaz. Araştırılmamış birim engel değil (oyunda satın alınabiliyor): günlüğe bilgi düşer, kışla basamıyorsa elle alırsın; şehirde yeterince olunca saldırı gider.
 
 ## Seviye tablosu
 Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler seviye seviye değil, **köy tipine göre aralık aralık** girilir: 1-9, 10-19, 20-29. Her aralıkta köyün kralı, savaş alanı ve barbar birlikleri değişir (wiki: 1-9 mini alan, sadece sopalılar; 10-19 küçük alan, sur 1-8, koçbaşı; 20-29 küçük alan, sur 10-18, baltacılar). **30-39 ve üstü şimdilik kapalı**: aralık eklenemez, rotasyonlar en fazla 29. seviyeye kadar vurur. Aralığın **bütün seviyelerine aynı askerler** gider; askerler aralığın son seviyesini rahat kesecek kadar yazılır (bol asker = az kayıp). Yükseltme durumu gibi otomatik bir hesap yoktur.
@@ -92,7 +92,7 @@ Düzenin mantığı: ön saf tamamen **buhar devi** (kılıç ustası ön safa g
 ## İnşaat Sırası (ayrı bot)
 Barbar panelinin üstündeki **İnşaat Sırası** paneli barbar botundan tamamen ayrıdır; **Açık** tiki açıkken sıradaki işleri yapar.
 
-- Şehir seç → bina seç → hedef seviye yaz → **+ Sıraya ekle**. ↑ ↓ ile sırayı değiştir, ✕ ile sil.
+- Şehir seç → bina seç → hedef seviye yaz → **+ Sıraya ekle**. ↑ ↓ ile sırayı değiştir, ✕ ile sil (silinince o şehrin sıradaki işine hemen bakılır).
 - Her şehrin kendi sırası vardır; şehirler birbirini beklemez.
 - Bir şehirde sadece sıranın **ilk** işi yapılır: bina hedef seviyeye gelene kadar birer seviye yükseltilir, sonra iş silinip sıradakine geçilir.
 - Şehirde inşaat varsa bitmesi beklenir. Malzeme yoksa beklenir (15-30 dk'da bir bakılır); sıradaki işe **atlanmaz**.
@@ -133,7 +133,7 @@ Deney panelinin üstündeki **Ticari Rota** paneli her gün belirli saatte kendi
 - Rotalar ve her rotanın son gönderildiği gün tarayıcıda saklanır; sayfa yenilense de aynı gün iki kez gönderilmez.
 
 ## Botları ayrı ayrı açıp kapama
-Her panelin başlığında kendi **Açık** tiki var (barbar, inşaat, araştırma, deney, ticari rota). Bu tik botun tek aç/kapa düğmesidir (Başlat/Durdur yok). Birinin tikini kaldırınca sadece o bot anında durur; diğerleri çalışmaya devam eder. Kapalı botun hiçbir isteği sunucuya gitmez, ayarları ve sırası silinmez; tik tekrar açılınca kaldığı yerden, oyundan taze okuyarak devam eder. Tikler tüm sekmelerde ortaktır ve sayfa yenilense de korunur. Eski sürümde durdurulmuş ve yapacak işi olan bot, güncellemeyle kapalı devralınır (kendiliğinden başlamaz).
+Her panelin başlığında kendi **Açık** tiki var (barbar, inşaat, araştırma, deney, ticari rota). Bu tik botun ana aç/kapa düğmesidir (barbar botunda ayrıca her rotasyonun kendi Başlat/Durdur düğmesi var). Birinin tikini kaldırınca sadece o bot anında durur; diğerleri çalışmaya devam eder. Kapalı botun hiçbir isteği sunucuya gitmez, ayarları ve sırası silinmez; tik tekrar açılınca kaldığı yerden, oyundan taze okuyarak devam eder. Tikler tüm sekmelerde ortaktır ve sayfa yenilense de korunur. Eski sürümde durdurulmuş ve yapacak işi olan bot, güncellemeyle kapalı devralınır (kendiliğinden başlamaz).
 
 ## Hatalar
 Botlar kendiliğinden durmaz. Hata olunca (bağlantı, oturum düşmesi, captcha, oyunun reddetmesi, başarısız saldırı…) sebep durum satırında kırmızı görünür, günlüğe ve bildirime bir kez yazılır, sonra tekrar denenir: bağlantı hatasında 30 sn'den başlayıp en fazla 5 dk'ya kadar seyrekleşerek, diğer hatalarda 5 dk sonra. Düşman oyuncu hareketinde (saldırı, blokaj vb.) barbar botu hiçbir şey göndermeden 3 dk'da bir bakar; barbarların bize saldırısı engel değildir.

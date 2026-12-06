@@ -60,7 +60,7 @@
     ${IB.live.CSS}
   </style>
   <div class="panel collapsed" id="panel">
-    <div class="head" id="head"><span class="dot" id="dot"></span><b id="headTitle">Barbar Rotasyonu</b><label class="onoff" id="onoffLbl" title="Açıkken kaynak şehri ve sömürgesi seçilmiş her rotasyon sürekli çalışır; sorun çıkarsa durmaz, tekrar tekrar dener. Kapatınca sadece barbar botu durur, diğer botlar çalışmaya devam eder. Hiçbir kayıt silinmez, açınca kaldığı yerden devam eder."><input type="checkbox" id="onoff"> Açık</label><span id="toggle">▲</span></div>${IB.live.HTML}
+    <div class="head" id="head"><span class="dot" id="dot"></span><b id="headTitle">Barbar Rotasyonu</b><label class="onoff" id="onoffLbl" title="Bütün barbar botunun ana anahtarı. Açıkken kartında Başlat'a basılmış her rotasyon sürekli çalışır; sorun çıkarsa durmaz, tekrar tekrar dener. Kapatınca sadece barbar botu durur, diğer botlar çalışmaya devam eder. Hiçbir kayıt silinmez, açınca kaldığı yerden devam eder."><input type="checkbox" id="onoff"> Açık</label><span id="toggle">▲</span></div>${IB.live.HTML}
     <div class="body">
       <div class="row">
         <button id="add">+ Rotasyon ekle</button>
@@ -70,7 +70,7 @@
       <div class="status" id="passiveNote" style="display:none">Bot başka bir sekmede çalışıyor. Bu sekme sadece durumu gösterir; ayarları çalışan sekmeden yap.</div>
       <div class="tbl" id="tbl" style="display:none">
         <div class="tbl-note">Askerler köy tipine göre aralık aralık girilir (1-9, 10-19, 20-29; 30-39 ve üstü şimdilik kapalı; her aralıkta köyün kralı, savaş alanı ve birlikleri değişir). Aralığın bütün seviyelerine tam olarak buradaki askerler gider, bu yüzden aralığın son seviyesini rahat kesecek kadar yaz. Kayıp: her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı (asker havuzu buna göre fazladan basar). Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
-        <div class="tbl-note"><b>Köyde kalan mal:</b> saldırıdan sonra köyde kaynak kaldıysa askerler dönünce her zaman şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyde dağılır, köyün süresini uzatır), 60-90 sn sonra 30 hoplit + 12 havan topu kalan malın tamamını alacak kadar gemiyle gider; gemi yetmezse dönünce bu tur tekrarlanır. Sayılar sabittir, değiştirilemez. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
+        <div class="tbl-note"><b>Köyde kalan mal:</b> saldırıdan sonra köyde kaynak kaldıysa askerler dönünce her zaman şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyün süresini uzatır, sonra geri döner; yenisi basılmaz), 60-90 sn sonra 30 hoplit + 12 havan topu kalan malın tamamını alacak kadar gemiyle gider; gönderilir gönderilmez ölecek hoplitlerin yerine 3 hoplit basılır. Gemi yetmezse dönünce bu tur tekrarlanır. Sayılar sabittir, değiştirilemez. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
         <div class="tbl-note" id="tblInfo"></div>
         <div id="tblRows" style="display:grid;gap:5px"></div>
         <div class="row">
@@ -108,6 +108,7 @@
     return `
       <div class="card" data-id="${r.id}">
         <div class="card-head"><span class="dot" data-k="dot"></span><span class="title" data-k="title"></span>
+          <button class="primary" data-act="startStop"></button>
           <button class="danger" data-act="remove" title="Rotasyonu sil">✕</button></div>
         <div data-k="form" style="display:grid;gap:5px">
           <label>Kaynak şehir <select data-f="originId">${opts}</select></label>
@@ -140,8 +141,8 @@
   }
 
   // Kartlar sadece rotasyon listesi değişince yeniden kurulur; düzenlemeler anında ayarlara yazılır.
-  // Başlat/Durdur yok: kaynak şehir ve sömürge seçilince rotasyon (bot açıksa) kendiliğinden çalışır;
-  // ayar değişince yeniden doğrulanıp yeni ayarla devam eder.
+  // Rotasyon sadece Başlat'a basılınca çalışır (Durdur'a kadar). Çalışırken ayar değişirse yeniden doğrulanıp
+  // yeni ayarla devam eder.
   let cardsKey = '';
   function buildCards() {
     const key = M.rotations.map((r) => r.id).join(',');
@@ -173,6 +174,12 @@
         M.wake();
         if (window.Notification && Notification.permission === 'default') Notification.requestPermission().then(render);
       });
+      el.querySelector('[data-act="startStop"]').addEventListener('click', () => {
+        if (M.passive) return;
+        if (r.cfg.enabled) M.stop(r.id);
+        else M.start(r.id);
+        render();
+      });
       el.querySelector('[data-act="remove"]').addEventListener('click', () => {
         if (M.passive) return;
         if (window.confirm(`R${r.id} rotasyonu panelden silinsin mi? (Oyunda hiçbir şey silinmez.)`)) M.remove(r.id);
@@ -183,11 +190,11 @@
   function render() {
     buildCards();
     const paused = IB.isPaused('barbar');
-    const active = M.rotations.filter((r) => r.configured);
+    const active = M.rotations.filter((r) => r.running);
     const anyErr = active.some((r) => r.st.error);
     $('onoff').checked = !paused;
     $('dot').className = 'dot ' + (paused ? 'pause' : anyErr ? 'err' : active.length ? 'run' : '');
-    $('headTitle').textContent = `Barbar Rotasyonu (${active.length}/${M.rotations.length} etkin)${paused ? ' · KAPALI' : ''}`;
+    $('headTitle').textContent = `Barbar Rotasyonu (${active.length}/${M.rotations.length} çalışıyor)${paused ? ' · KAPALI' : ''}`;
     const passive = M.passive;
     $('passiveNote').style.display = passive ? 'block' : 'none';
     $('add').disabled = passive;
@@ -197,11 +204,19 @@
       const r = M.get(el.dataset.id);
       if (!r) continue;
       const { cfg, st } = r;
-      const on = r.configured;
+      const on = r.running;
       el.classList.toggle('running', on && !paused);
       el.querySelector('[data-k="dot"]').className = 'dot ' + (!on ? '' : paused ? 'pause' : st.error ? 'err' : 'run');
       el.querySelector('[data-k="title"]').textContent = r.label;
       el.querySelector('[data-act="remove"]').disabled = passive;
+      const ss = el.querySelector('[data-act="startStop"]');
+      ss.textContent = cfg.enabled ? 'Durdur' : 'Başlat';
+      ss.disabled = passive || (!cfg.enabled && !r.configured);
+      ss.title = cfg.enabled
+        ? 'Rotasyonu durdur: bundan sonra hiçbir şey göndermez, asker basmaz (kayıtlar korunur).'
+        : r.configured
+          ? 'Rotasyonu başlat: ayarlar oyundan okunup doğrulanır, sonra çalışır.'
+          : 'Önce kaynak şehir ve barbar sömürgesi seç.';
       for (const input of el.querySelectorAll('[data-f]')) input.disabled = passive;
       const pool = on && cfg.autoTrain && M.stockInfo[cfg.originId];
       const poolText = pool
@@ -218,9 +233,11 @@
           : '';
       // Durum satırı renkli; sonraki kontrole kalan süre saniyede bir güncellenir (bkz. IB.live.attach).
       const statusEl = el.querySelector('[data-k="status"]');
-      const text = !on
-        ? 'Kaynak şehir ve barbar sömürgesi seçilince çalışır.'
-        : (paused ? 'KAPALI — Açık tikini işaretleyince kaldığı yerden devam eder.\n' : '') + (st.status || '');
+      const text = !r.configured
+        ? "Kaynak şehir ve barbar sömürgesi seç, sonra Başlat'a bas."
+        : !on
+          ? "Durduruldu — Başlat'a basınca çalışır. Bu rotasyon hiçbir şey göndermez, asker basmaz."
+          : (paused ? 'KAPALI — Açık tikini işaretleyince kaldığı yerden devam eder.\n' : '') + (st.status || '');
       const tone = !on || paused ? 'idle' : IB.live.tone(st.status);
       statusEl.className = `status t-${tone}`;
       statusEl.dataset.next = on && !paused && st.nextAt ? st.nextAt : 0;
@@ -418,10 +435,10 @@
     return {
       paused: IB.isPaused('barbar'),
       passive: M.passive,
-      running: M.rotations.some((r) => r.configured),
-      status: 'Kaynak şehir ve barbar sömürgesi seçilmiş rotasyon yok.',
+      running: M.rotations.some((r) => r.running),
+      status: "Çalışan rotasyon yok; kartta Başlat'a bas.",
       current: cur,
-      items: M.rotations.filter((r) => r.configured).map((r) => ({ label: r.label, status: r.st.status, nextAt: r.st.nextAt })),
+      items: M.rotations.filter((r) => r.running).map((r) => ({ label: r.label, status: r.st.status, nextAt: r.st.nextAt })),
     };
   });
   render();

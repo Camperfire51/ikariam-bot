@@ -2,7 +2,8 @@
 // Her rotasyon bir barbar sömürgesinin adasındaki köyü seviye tablosunun son seviyesine kadar vurur, sonra uyarı verip bekler
 // (sömürge silme/kurma elle yapılır). Tek bir zamanlayıcı, zamanı gelen rotasyonları sırayla çalıştırır;
 // böylece istekler çakışmaz ve her gönderimden önce asker/gemi durumu taze okunur.
-// Başlat/Durdur yok: paneldeki Açık tiki açıkken kaynak şehri ve sömürgesi seçilmiş her rotasyon çalışır.
+// Her rotasyonun kartında Başlat/Durdur düğmesi var: Başlat'a basılmamış rotasyon hiçbir şey göndermez, asker basmaz.
+// Paneldeki Açık tiki bütün barbar botunu ayrıca kapatır (rotasyonların Başlat/Durdur durumu korunur).
 // Hiçbir hata botu durdurmaz; sorun günlüğe/bildirime bir kez yazılır ve birkaç dakika sonra tekrar denenir.
 (() => {
   const IB = window.IkaBot;
@@ -67,6 +68,15 @@
     autoTrain: true,
     sendSpearmen: true, // sömürgede basılan mızrakçıların hepsi kaynak şehre yollanır
     buildPorts: true, // sömürgede odun yettikçe ticaret limanları kurulur/yükseltilir (dengeli, 1-1)
+    enabled: false, // kartta Başlat'a basılınca true, Durdur'a basılınca false
+  };
+
+  // Kayıttaki ayarlar. Başlat/Durdur gelmeden önceki kayıtta 'enabled' yok: o zaman kaynak şehri ve sömürgesi
+  // seçili rotasyon çalışıyordu; güncellemeden sonra da çalışmaya devam eder.
+  const cfgOf = (c) => {
+    const cfg = { ...CFG_DEFAULTS, ...(c || {}) };
+    if (!c || !('enabled' in c)) cfg.enabled = !!(cfg.originId && cfg.colonyId);
+    return cfg;
   };
 
   const ST_DEFAULTS = {
@@ -133,7 +143,7 @@
   class Rotation {
     constructor(data, mgr) {
       this.id = data.id;
-      this.cfg = { ...CFG_DEFAULTS, ...(data.cfg || {}) };
+      this.cfg = cfgOf(data.cfg);
       this.st = { ...ST_DEFAULTS, ...(data.st || {}) };
       this.mgr = mgr;
     }
@@ -166,9 +176,14 @@
       }
     }
 
-    // Kaynak şehir ve sömürge seçilmişse rotasyon etkindir (bot açıkken çalışır).
+    // Kaynak şehir ve sömürge seçilmiş mi.
     get configured() {
       return !!(this.cfg.originId && this.cfg.colonyId);
+    }
+
+    // Çalışıyor: ayarı seçili ve Başlat'a basılmış (Durdur'a basılmamış). Açık tiki ayrıca bakılır (IB.isPaused).
+    get running() {
+      return this.configured && !!this.cfg.enabled;
     }
 
     // Kullanıcının kartta değiştirebildiği ayarlar; değişince ayarlar yeniden doğrulanır.
@@ -179,13 +194,17 @@
 
     // Ayarlar bu sekmede doğrulandı mı (sayfa açılınca her rotasyon bir kez, oyundan taze okunarak doğrulanır).
     get ready() {
-      return this.configured && this._prepared === this.cfgKey();
+      return this.running && this._prepared === this.cfgKey();
     }
 
     // Ayarları doğrular ve rotasyonu çalışmaya hazırlar. Geçersizse hata atar; döngü sonra tekrar dener.
     async activate() {
       this.setStatus('Ayarlar doğrulanıyor…');
+      const key = this.cfgKey();
       const cfg = await this.prepare(this.cfg);
+      // Doğrulama sürerken kartta ayar değişti ya da Durdur'a basıldı: bu sonuç eskidir (kullanıcının yeni seçimini
+      // ezmesin). Yeni ayar bir sonraki turda doğrulanır.
+      if (this.cfgKey() !== key || !this.running) return;
       // Kaynak şehir ya da sömürge değiştiyse eski saldırı/eğitim kayıtları bu kuruluma ait değildir.
       const setupKey = `${cfg.originId}:${cfg.colonyId}`;
       this.cfg = cfg;
@@ -1189,7 +1208,7 @@
       if (!data) return;
       this.rotations = (data.rotations || []).map((d) => {
         const r = this.get(d.id) || new Rotation(d, this);
-        r.cfg = { ...CFG_DEFAULTS, ...(d.cfg || {}) };
+        r.cfg = cfgOf(d.cfg);
         r.st = { ...ST_DEFAULTS, ...(d.st || {}) };
         return r;
       });
@@ -1245,7 +1264,9 @@
     },
 
     save() {
-      localStorage.setItem(KEY, JSON.stringify({ rotations: this.rotations.map((r) => r.toJSON()) }));
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ rotations: this.rotations.map((r) => r.toJSON()) }));
+      } catch (e) {}
       emit();
     },
 
@@ -1266,6 +1287,32 @@
       this.rotations.sort((a, b) => a.id - b.id);
       this.save();
       return r;
+    },
+
+    // Kartın Başlat düğmesi: ayarlar oyundan taze okunarak yeniden doğrulanır, sonra rotasyon çalışır.
+    start(id) {
+      const r = this.get(id);
+      if (!r || this.passive || !r.configured || r.cfg.enabled) return;
+      r.cfg.enabled = true;
+      r._prepared = null;
+      r.st.error = null;
+      r.st.nextAt = 0;
+      r.st.status = 'Başlatıldı; ayarlar doğrulanıyor…';
+      r.log('Başlatıldı.');
+      this.save();
+      this.wake();
+    },
+
+    // Kartın Durdur düğmesi: rotasyon bir sonraki işlemden itibaren hiçbir şey göndermez, asker basmaz.
+    // O an yapılmakta olan tek işlem (ör. gönderim) yarıda kesilmez. Kayıtlar korunur; Başlat'la devam eder.
+    stop(id) {
+      const r = this.get(id);
+      if (!r || this.passive || !r.cfg.enabled) return;
+      r.cfg.enabled = false;
+      r.st.status = 'Durduruldu';
+      r.log("Durduruldu; Başlat'a basılana kadar hiçbir şey göndermez.");
+      this.save();
+      this.wake();
     },
 
     remove(id) {
@@ -1563,16 +1610,18 @@
               continue;
             }
 
-            const due = this.rotations.filter((r) => r.configured && (r.st.nextAt || 0) <= Date.now());
+            const due = this.rotations.filter((r) => r.running && (r.st.nextAt || 0) <= Date.now());
             for (const r of due) {
               if (IB.isPaused('barbar')) break;
-              if (!this.rotations.includes(r) || !r.configured) continue; // bu arada silindi ya da ayarı boşaltıldı
+              if (!this.rotations.includes(r) || !r.running) continue; // bu arada silindi, durduruldu ya da ayarı boşaltıldı
               let waitSec = 60;
               try {
                 this.current = r.id; // panelde "şu an" satırı için
                 emit();
                 // Yeni ya da değişmiş ayar (ve sayfa açılışı): önce oyundan taze okunarak doğrulanır.
                 if (!r.ready) await r.activate();
+                // Doğrulama sürerken ayar değişti ya da durduruldu: bu turda bir şey yapılmaz (yeni ayar hemen doğrulanır).
+                if (!r.ready) continue;
                 // Önceki rotasyon işlem yapmış olabilir: her rotasyon taze durumla çalışır.
                 const snap = await G.snapshot(r.cfg.originId);
                 const ids = this.globalChecks(snap);
@@ -1594,7 +1643,7 @@
                 r.fail(e, waitSec);
                 // Bağlantı/oturum sorunu bütün rotasyonları etkiler: hepsi aynı süre bekleyip tekrar dener.
                 if (e instanceof GameError && (e.kind === 'http' || e.kind === 'session')) {
-                  for (const o of this.rotations) if (o.configured) o.st.nextAt = Math.max(o.st.nextAt || 0, Date.now() + waitSec * 1000);
+                  for (const o of this.rotations) if (o.running) o.st.nextAt = Math.max(o.st.nextAt || 0, Date.now() + waitSec * 1000);
                   this.save();
                   break;
                 }
@@ -1613,7 +1662,7 @@
             this.current = null;
             emit();
 
-            const nexts = this.rotations.filter((r) => r.configured).map((r) => r.st.nextAt || 0);
+            const nexts = this.rotations.filter((r) => r.running).map((r) => r.st.nextAt || 0);
             for (const o of this.stockOrigins()) nexts.push((this._stockAt[o] || 0) + this.stockGap(o));
             const waitMs = nexts.length ? Math.min(MAX_WAIT_SEC * 1000, Math.max(1000, Math.min(...nexts) - Date.now())) : 60000;
             await this.sleep(waitMs);

@@ -48,6 +48,10 @@ günlükleri, canlı durumları, ayarları; gerekiyorsa akademi ekranının ham 
 oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
 
 ## Açık notlar
+- **Barbar rotasyonlarında Başlat/Durdur** (`cfg.enabled`, `Rotation.running`, `Manager.start/stop` in `src/rotation.js`):
+  rotasyon sadece Başlat'a basılınca çalışır; yeni rotasyon durmuş gelir. `enabled` alanı olmayan eski kayıtta ayarı seçili
+  rotasyon çalışıyor sayılır (`cfgOf`, kullanıcı isteği: güncellemede çalışanlar durmasın). Diğer botlarda Başlat/Durdur yok,
+  sadece Açık tiki.
 - **Barbar asker tablosu aralık aralık** (`src/table.js`, anahtar `ikabot.barbar.tiers.v1`): 1-9, 10-19, 20-29
   (köy tipi/kral/savaş alanı değişimi, Ikariam wiki "Barbarian Kings"). **30-39 ve üstü kullanıcı isteğiyle kapalı**
   (`IB.TIER_STARTS = [1, 10, 20]`); açmak için kullanıcı ayrıca istemeli. 10-19 ve 20-29 askerleri kullanıcının verdiği

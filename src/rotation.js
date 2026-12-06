@@ -871,8 +871,8 @@
       this.log(
         `Seviye ${la.level} kaybı (oyundan ölçüldü): ${fmt(lost)} (dönen: ${IB.describeUnits(back.units)}).` +
           (res
-            ? ` Seviye tablosunda ${res.level}. seviyenin kaybı otomatik güncellendi: ${fmt(res.after)}` +
-              ` (${res.count > 1 ? `son ${res.count} ölçümün en büyüğü` : 'ilk ölçüm'}${JSON.stringify(res.before) !== JSON.stringify(res.after) ? '; önce: ' + fmt(res.before) : ''}).`
+            ? ` Seviye tablosunda ${res.level}. seviyenin kaybı olarak yazıldı: ${fmt(res.after)}` +
+              (JSON.stringify(res.before) !== JSON.stringify(res.after) ? ` (önce: ${fmt(res.before)}).` : '.')
             : '')
       );
       if (cfg.autoTrain) this.needStockCheck = true;

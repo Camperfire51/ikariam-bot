@@ -69,7 +69,7 @@
       </div>
       <div class="status" id="passiveNote" style="display:none">Bot başka bir sekmede çalışıyor. Bu sekme sadece durumu gösterir; ayarları çalışan sekmeden yap.</div>
       <div class="tbl" id="tbl" style="display:none">
-        <div class="tbl-note">Her seviye için ayrı satır: o seviyeye tam olarak satırdaki askerler gider (1-19 eski seviye tablosundan, 20-29 oyunun savaş raporlarından; en fazla 29. seviye). <b>Kayıp</b>: her birimin yanında, o birimden ölmesi beklenen sayı. Bunu bot kendisi doldurur: bir seviyeye saldırı yapılıp askerler dönerken kaç tanesinin öldüğünü oyundan ölçer ve o seviyenin satırına yazar (sonraki saldırılarda o seviyenin son ${IB.LOSS_SAMPLES} ölçümünün en büyüğü); asker havuzu ölecekleri buna göre önceden basar. Elle de değiştirebilirsin, sonraki ölçüm üzerine yazar. Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
+        <div class="tbl-note">Her seviye için ayrı satır: o seviyeye tam olarak satırdaki askerler gider (1-19 eski seviye tablosundan, 20-29 oyunun savaş raporlarından; en fazla 29. seviye). <b>Kayıp</b>: her birimin yanında, o birimden ölmesi beklenen sayı. Bunu bot kendisi doldurur: bir seviyeye saldırı yapılıp askerler dönerken kaç tanesinin öldüğünü oyundan ölçer ve doğrudan o seviyenin kaybı olarak yazar (her saldırıda son ölçüm); asker havuzu ölecekleri buna göre önceden basar. Elle de değiştirebilirsin, sonraki ölçüm üzerine yazar. Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
         <div class="tbl-note"><b>Köyde kalan mal:</b> saldırıdan sonra köyde kaynak kaldıysa askerler dönünce her zaman şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyün süresini uzatır, sonra geri döner; yenisi basılmaz), 60-90 sn sonra 30 hoplit + 12 havan topu kalan malın tamamını alacak kadar gemiyle gider; gönderilir gönderilmez ölecek hoplitlerin yerine 3 hoplit basılır. Gemi yetmezse dönünce bu tur tekrarlanır. Sayılar sabittir, değiştirilemez. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
         <div class="tbl-note" id="tblInfo"></div>
         <div id="tblRows" style="display:grid;gap:5px"></div>
@@ -296,8 +296,8 @@
     const units = unitsHtml(r.units, r.losses);
     const m = IB.measuredLosses(r.level);
     const note = m
-      ? `<span title="Kayıp bot tarafından oyundan ölçülüp yazıldı (son ${IB.LOSS_SAMPLES} ölçümün en büyüğü)">kayıp ölçüldü (${m.count})</span>`
-      : '<span title="Bu seviyeye henüz saldırı dönmedi; ilk saldırının askerleri dönerken kayıp ölçülüp yazılır">kayıp henüz ölçülmedi</span>';
+      ? `<span title="Kayıp bot tarafından oyundan ölçülüp yazıldı (son ölçüm ${new Date(m.at).toLocaleString('tr-TR')}; bu seviyede ${m.count} ölçüm)">kayıp ölçüldü</span>`
+      : '<span title="Bot bu seviyeye henüz saldırmadı; ilk saldırının askerleri dönerken kayıp ölçülüp yazılır. Yazan değer varsa elle girilmiş ya da oyunun savaş raporundan alınmıştır.">kayıp henüz ölçülmedi</span>';
     return `
       <div class="lv" data-lv data-level="${r.level}">
         <div class="lv-head">

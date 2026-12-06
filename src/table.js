@@ -72,8 +72,9 @@
 
   // 20-29: oyunun kendi savaş raporlarından (2026-12-02 … 12-06, kullanıcının elle yaptığı saldırılar) aynen alındı.
   // Köyün seviyesi rapordaki barbar ordusundan çıkarıldı (her seviyede +25 piyade, +2 koçbaşı; 20. seviyede baltacı
-  // başlıyor). Gönderilen = rapordaki kalan + ölen. Kayıp = raporda ölen (29. seviye raporu savaş sürerken okundu,
-  // 3. raunda kadar ölen yazıldı; bot ilk saldırıda gerçeğini ölçer).
+  // başlıyor). Gönderilen = rapordaki kalan + ölen. Kayıp = raporda ölen. 29. seviyenin raporu savaş sürerken
+  // okunduğu için kaybı kesin değil: boş bırakılır, bot o seviyeye ilk saldırısında ölçüp yazar (kullanıcı isteği:
+  // sadece doğruluğu bilinen kayıp yazılır, gerisi beklenir).
   // [seviye, buhar devi, kılıç ustası, sülfür tüfekçi, havan topu, hekim, aşçı, ölen buhar devi]
   const REPORT_ROWS = [
     [20, 257, 172, 113, 12, 25, 16, 0],
@@ -85,7 +86,7 @@
     [26, 342, 272, 143, 24, 25, 16, 3],
     [27, 439, 60, 120, 24, 25, 16, 4],
     [28, 400, 60, 70, 24, 24, 16, 6],
-    [29, 500, 60, 140, 24, 30, 30, 3],
+    [29, 500, 60, 140, 24, 30, 30, 0],
   ];
   const reportRows = () =>
     REPORT_ROWS.map(([level, sg, sw, ca, mo, doc, cook, lost]) => ({
@@ -160,6 +161,24 @@
     }
   } catch (e) {}
 
+  // Tek seferlik (2026-12-06): 29. seviyenin kaybı (3 buhar devi) savaş sürerken okunmuştu, kesin değil: bot o seviyeyi
+  // henüz ölçmediyse boşaltılır; ilk saldırıda ölçülüp yazılır.
+  const MIG_L29_KEY = 'ikabot.barbar.levels.mig.l29';
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw && !localStorage.getItem(MIG_L29_KEY)) {
+      const log = JSON.parse(localStorage.getItem('ikabot.barbar.losses.v1') || '[]');
+      const measured = Array.isArray(log) && log.some((x) => x && Number(x.level) === 29);
+      const rows = normalize(JSON.parse(raw));
+      const r = rows.find((x) => x.level === 29);
+      if (!measured && r && JSON.stringify(r.losses) === JSON.stringify({ [STEAM_GIANT]: 3 })) {
+        r.losses = {};
+        localStorage.setItem(KEY, JSON.stringify(rows));
+      }
+    }
+    localStorage.setItem(MIG_L29_KEY, '1');
+  } catch (e) {}
+
   // Tek seferlik (2026-12-06): kayıtlı tabloya 20-29. seviyeler savaş raporlarındaki gibi yazılır (kullanıcı isteği:
   // raporlardan aynen). Tabloda bu seviyeler zaten varsa üzerine yazılır; 1-19'a dokunulmaz.
   const MIG_REPORTS_KEY = 'ikabot.barbar.levels.mig.reports';
@@ -225,12 +244,10 @@
 
   // ---------- Ölçülen kayıplar ----------
   // Her ana saldırının askerleri dönerken (savaştan sonra) sağ kalanlar oyundan okunur, ölenler burada saklanır
-  // (bkz. rotation.js measureMainLoss). O seviyenin satırındaki "kayıp" otomatik doldurulur: seviye ilk kez
-  // denenince ölçülen değer, sonra o seviyenin son LOSS_SAMPLES ölçümünde her birimden ölenlerin en büyüğü
-  // (eksik basmaktansa biraz fazla). Hiç ölçülmemiş birimin (sonradan eklenen) elle girilmiş değeri korunur.
+  // (bkz. rotation.js measureMainLoss). O seviyenin satırındaki "kayıp" otomatik doldurulur: bot o seviyeye her
+  // saldırdığında ölçülen kayıp doğrudan o seviyenin kaybı olur (kullanıcı isteği: ortalama/en büyük yok, son ölçüm).
+  // Hiç ölçülmemiş birimin (sonradan eklenen) elle girilmiş değeri korunur.
   const LOSS_KEEP = 100;
-  const LOSS_SAMPLES = 3;
-  IB.LOSS_SAMPLES = LOSS_SAMPLES;
   IB.getLossLog = () => {
     try {
       const v = JSON.parse(localStorage.getItem(LOSS_KEY) || '[]');
@@ -240,13 +257,15 @@
     }
   };
 
-  // Seviyenin ölçülmüş kaybı: { losses: { birim: sayı }, count: ölçüm sayısı } ya da hiç ölçüm yoksa null.
+  // Seviyenin ölçülmüş kaybı (son ölçüm): { losses: { birim: sayı }, count: o seviyenin ölçüm sayısı, at } ya da
+  // hiç ölçüm yoksa null.
   IB.measuredLosses = (level) => {
-    const samples = IB.getLossLog().filter((x) => x && Number(x.level) === level).slice(-LOSS_SAMPLES);
-    if (!samples.length) return null;
+    const samples = IB.getLossLog().filter((x) => x && Number(x.level) === level);
+    const s = samples[samples.length - 1];
+    if (!s) return null;
     const losses = {};
-    for (const s of samples) for (const id of Object.keys(s.sent || {})) losses[id] = Math.max(losses[id] || 0, int((s.lost || {})[id]));
-    return { losses, count: samples.length };
+    for (const id of Object.keys(s.sent || {})) losses[id] = int((s.lost || {})[id]);
+    return { losses, count: samples.length, at: s.at };
   };
 
   // Ölçümü tablonun o seviyesine yazar. Dönüş: { level, before, after, count } ya da seviye tabloda yoksa null.

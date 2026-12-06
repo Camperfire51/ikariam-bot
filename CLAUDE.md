@@ -54,8 +54,9 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   sadece Açık tiki.
 - **Ana saldırı kayıpları otomatik ölçülüyor, canlıda henüz doğrulanmadı** (`measureMainLoss` in `src/rotation.js`,
   `IB.recordLoss`/`IB.applyMeasuredLosses` in `src/table.js`, anahtar `ikabot.barbar.losses.v1`): dönüş yolundaki
-  ordu (`isFleetReturning`, bu adadan, sadece gönderilen birimler) okunur, kayıp = gönderilen − dönen. Ölçüm o seviyenin satırına yazılır:
-  seviyenin son 3 ölçümünün birim başına en büyüğü (kullanıcı isteği: her seviye bir kez denenince kayıp otomatik dolsun, bot kendi bassın). Günlükte
+  ordu (`isFleetReturning`, bu adadan, sadece gönderilen birimler) okunur, kayıp = gönderilen − dönen. Son ölçüm doğrudan o seviyenin
+  kaybı olur, ortalama/en büyük yok (kullanıcı isteği; kullanıcı artık elle saldırmıyor, bot her seviyeyi kendisi ölçsün).
+  Sadece doğruluğu bilinen kayıp elle/koddan yazılır, gerisi botun ölçümünü bekler (29. seviye bu yüzden boş). Günlükte
   "Seviye N kaybı (oyundan ölçüldü)" satırı çıkmıyorsa Günlük dökümünü iste.
 - **Barbar asker tablosu seviye seviye** (`src/table.js`, anahtar `ikabot.barbar.levels.v1`): kullanıcı isteğiyle aralık
   tablosundan (`ikabot.barbar.tiers.v1`, artık kullanılmıyor) geri dönüldü. 1-29 dolu: 20-29 oyunun savaş raporlarından (`REPORT_ROWS`, kullanıcı isteği). 1-19 eski seviye tablosu

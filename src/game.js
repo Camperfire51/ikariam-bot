@@ -105,6 +105,7 @@
       }));
       const endUpgradeTime = Number(bg.endUpgradeTime) || 0;
       return {
+        wine: wineOf(r, cityId),
         id: Number(bg.id),
         name: bg.name,
         isCapital: !!bg.isCapital,
@@ -120,6 +121,33 @@
         // Şehirdeki inşaatın bitiş zamanı (saniye); bilinmiyorsa 0.
         constructionEnd: Math.max(0, endUpgradeTime, ...positions.map((p) => p.completed)),
       };
+    };
+
+    // Şehrin üzümü, başlık verisinden (istek o şehri aktif yaptığı için başlık o şehrindir; değilse null):
+    // amount = şehirdeki üzüm, spendPerHour = meyhanenin saatlik tüketimi (oyunun "wineSpendings"i),
+    // producePerHour = şehir üzüm üretiyorsa saatlik üretim (oyunun "tradegoodProduction"ı saniye başınadır).
+    function wineOf(r, cityId) {
+      const h = r.header;
+      if (!h || !h.currentResources) return null;
+      if (r.selectedCityId && Number(r.selectedCityId) !== Number(cityId)) return null;
+      return {
+        amount: Number(h.currentResources['1']) || 0,
+        spendPerHour: Number(h.wineSpendings) || 0,
+        producePerHour: Number(h.producedTradegood) === 1 ? (Number(h.tradegoodProduction) || 0) * 3600 : 0,
+      };
+    }
+
+    // Bu şehre yolda olan (henüz varmamış) kendi nakliyatlarımızdaki toplam üzüm. Hareketin "resources"
+    // listesinde üzüm "resource_icon wine" sınıfıyla gelir.
+    G.incomingWine = (movements, cityId) => {
+      let sum = 0;
+      for (const m of movements || []) {
+        if (!m.isOwnArmyOrFleet || !m.event || m.event.isFleetReturning) continue;
+        if (m.event.missionIconClass !== 'transport' && Number(m.event.mission) !== 1) continue;
+        if (!m.target || Number(m.target.cityId) !== Number(cityId)) continue;
+        for (const res of m.resources || []) if (/\bwine\b/.test(res.cssClass || '')) sum += IB.parseGameInt(res.amount);
+      }
+      return sum;
     };
 
     G.buildingKey = (p) => (p.building || '').split(/\s+/)[0];
@@ -515,6 +543,7 @@
         resources: h.currentResources || {},
         freeTransporters: Number(h.freeTransporters),
         shipCapacity: shipCapacity(r.html),
+        wine: wineOf(r, fromCityId), // kaynak şehrin üzüm durumu (üzüm botu kaynağın kendi payını ayırır)
       };
     };
 

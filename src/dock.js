@@ -15,6 +15,7 @@
     ['ikabot-research-host', 'Araştırma'],
     ['ikabot-deney-host', 'Deney'],
     ['ikabot-ticaret-host', 'Ticaret'],
+    ['ikabot-uzum-host', 'Üzüm'],
   ];
 
   // Paneller gizliyken sayfaya yer açılır; güncelleme uyarısı ve çubuğun kendisi gizlenmez.

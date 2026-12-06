@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.06-1829",
+  "version": "2026.12.06-2128",
   "files": [
     "src/api.js",
     "src/table.js",
@@ -16,6 +16,8 @@
     "src/deney-ui.js",
     "src/ticaret.js",
     "src/ticaret-ui.js",
+    "src/uzum.js",
+    "src/uzum-ui.js",
     "src/update.js"
   ],
   "core": [
@@ -65,6 +67,14 @@
       "files": [
         "src/ticaret.js",
         "src/ticaret-ui.js"
+      ]
+    },
+    {
+      "id": "uzum",
+      "name": "Üzüm Kontrol",
+      "files": [
+        "src/uzum.js",
+        "src/uzum-ui.js"
       ]
     }
   ]

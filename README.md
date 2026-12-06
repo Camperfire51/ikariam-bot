@@ -13,7 +13,7 @@ Bot kodu GitHub Pages'te durur (https://camperfire51.github.io/ikariam-bot/). Ch
 Güncelleme: yeni sürüm yayınlanınca açık oyun sekmesinin üstünde **"Bot güncellemesi var"** uyarısı çıkar (10 dakikada bir bakılır). **Yenile**'ye basmak ya da sayfayı yenilemek yeterli; çalışan botlar kaldığı yerden devam eder.
 
 ## Modüller (eklenti penceresi)
-Chrome'un sağ üstündeki eklenti simgesine (yapboz → Ikariam Bot; sabitlemek için raptiye) tıklayınca modül listesi açılır: Barbar Rotasyonu, İnşaat Sırası, Araştırma Sırası, Deney Botu, Ticari Rota. **Kaldır** ile modül oyundan tamamen kalkar (paneli görünmez, hiç çalışmaz); **Ekle** ile geri gelir. Ayarlar, sıralar ve kayıtlar silinmez; eklenince kaldığı yerden devam eder. Değişince açık oyun sekmeleri kendiliğinden yenilenir. Seçim o bilgisayardaki Chrome'a özeldir. (Bu pencere yükleyici 1.4.0 ve sonrasında var.)
+Chrome'un sağ üstündeki eklenti simgesine (yapboz → Ikariam Bot; sabitlemek için raptiye) tıklayınca modül listesi açılır: Barbar Rotasyonu, İnşaat Sırası, Araştırma Sırası, Deney Botu, Ticari Rota, Üzüm Kontrol. **Kaldır** ile modül oyundan tamamen kalkar (paneli görünmez, hiç çalışmaz); **Ekle** ile geri gelir. Ayarlar, sıralar ve kayıtlar silinmez; eklenince kaldığı yerden devam eder. Değişince açık oyun sekmeleri kendiliğinden yenilenir. Seçim o bilgisayardaki Chrome'a özeldir. (Bu pencere yükleyici 1.4.0 ve sonrasında var.)
 
 Modüllerin dosyaları `modules.json`'da tanımlıdır; her dosya ya çekirdekte (`core`) ya da tek bir modülde olmalı (`release.js` kontrol eder).
 
@@ -139,8 +139,18 @@ Deney panelinin üstündeki **Ticari Rota** paneli her gün belirli saatte kendi
 - Gönderimden sonra kaynak şehirdeki hammaddenin azaldığı oyunun yanıtından doğrulanır. Bağlantı/oturum hatasında bot durmaz, birkaç dakika sonra tekrar dener.
 - Rotalar ve her rotanın son gönderildiği gün tarayıcıda saklanır; sayfa yenilense de aynı gün iki kez gönderilmez.
 
+## Üzüm Kontrol (ayrı bot)
+Ticari Rota panelinin üstündeki **Üzüm Kontrol** paneli seçili şehirlerin meyhane üzümünün bitmemesini sağlar; diğer botlardan tamamen ayrıdır, **Açık** tiki açıkken çalışır.
+
+- **Üzüm buradan gider:** üzümün gönderileceği tek şehir (kaynak). Kaynak şehir kontrol listesinde görünmez. Altındaki listeden üzümü kontrol edilecek şehirler tiklenir; ikisi de istenen an değiştirilebilir.
+- Her şehrin üzümü ve saatlik tüketimi oyundan okunur (meyhane tüketimi; şehir kendisi üzüm üretiyorsa üretimi düşülür). Tüketim yoksa gönderilmez.
+- Şehirdeki üzüm, yolda o şehre giden üzümle birlikte **12 saatlik tüketime yetmiyorsa** kaynak şehirden **24 saatlik tüketim kadar** üzüm gönderilir. Miktar gemiler tam dolacak şekilde (gemi başına 500) yukarı yuvarlanır: saatte 730 harcayan şehre 24 × 730 = 17.520 → 36 gemi, 18.000 üzüm.
+- Kaynak şehir kendi 12 saatlik üzümünü elinde tutar; sadece fazlası gönderilir. Üzüm ya da boşta gemi yetmezse yetenler kadar tam gemi gönderilir, kalanı sonraki kontrolde tamamlanır; hiç gönderilemiyorsa sebep şehrin satırında görünür ve 15-25 dk sonra tekrar bakılır.
+- Yeterliyse şehrin satırında kaç saate yettiği görünür; 12 saatin altına ineceği ana kadar beklenir (en az 10 dk, en çok 1 saatte bir bakılır).
+- Taşıma ticari rotayla aynı yoldan, oyunun kendi taşıma formuyla yapılır; ücretli seçeneklere dokunulmaz. Gönderimden sonra kaynaktaki üzümün azaldığı doğrulanır. Hata olursa bot durmaz, birkaç dakika sonra tekrar dener.
+
 ## Botları ayrı ayrı açıp kapama
-Her panelin başlığında kendi **Açık** tiki var (barbar, inşaat, araştırma, deney, ticari rota). Bu tik botun ana aç/kapa düğmesidir (barbar botunda ayrıca her rotasyonun kendi Başlat/Durdur düğmesi var). Birinin tikini kaldırınca sadece o bot anında durur; diğerleri çalışmaya devam eder. Kapalı botun hiçbir isteği sunucuya gitmez, ayarları ve sırası silinmez; tik tekrar açılınca kaldığı yerden, oyundan taze okuyarak devam eder. Tikler tüm sekmelerde ortaktır ve sayfa yenilense de korunur. Eski sürümde durdurulmuş ve yapacak işi olan bot, güncellemeyle kapalı devralınır (kendiliğinden başlamaz).
+Her panelin başlığında kendi **Açık** tiki var (barbar, inşaat, araştırma, deney, ticari rota, üzüm kontrol). Bu tik botun ana aç/kapa düğmesidir (barbar botunda ayrıca her rotasyonun kendi Başlat/Durdur düğmesi var). Birinin tikini kaldırınca sadece o bot anında durur; diğerleri çalışmaya devam eder. Kapalı botun hiçbir isteği sunucuya gitmez, ayarları ve sırası silinmez; tik tekrar açılınca kaldığı yerden, oyundan taze okuyarak devam eder. Tikler tüm sekmelerde ortaktır ve sayfa yenilense de korunur. Eski sürümde durdurulmuş ve yapacak işi olan bot, güncellemeyle kapalı devralınır (kendiliğinden başlamaz).
 
 ## Hatalar
 Botlar kendiliğinden durmaz. Hata olunca (bağlantı, oturum düşmesi, captcha, oyunun reddetmesi, başarısız saldırı…) sebep durum satırında kırmızı görünür, günlüğe ve bildirime bir kez yazılır, sonra tekrar denenir: bağlantı hatasında 30 sn'den başlayıp en fazla 5 dk'ya kadar seyrekleşerek, diğer hatalarda 5 dk sonra. Düşman oyuncu hareketinde (saldırı, blokaj vb.) barbar botu hiçbir şey göndermeden 3 dk'da bir bakar; barbarların bize saldırısı engel değildir.

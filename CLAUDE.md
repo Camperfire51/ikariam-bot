@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Ikariam için Chrome eklentisi olarak çalışan bot (barbar rotasyonu, inşaat sırası, araştırma sırası, deney botu,
-ticari rota).
+ticari rota, üzüm kontrol).
 Kullanıcı Türkçe konuşur; arayüz metinleri, günlükler, kod yorumları ve commit mesajları Türkçedir.
 Özellikler ve davranışların ayrıntılı tarifi **README.md**'de; bir davranışı değiştirince README'yi de güncelle.
 
@@ -17,7 +17,7 @@ Kullanıcı Türkçe konuşur; arayüz metinleri, günlükler, kod yorumları ve
   - `src/table.js` — barbar seviye tablosu (localStorage). `src/live.js` — panellerin canlı durum satırı/renkleri.
   - `src/dock.js` — sol alttaki bot çubuğu, 📋 Günlük kopyalama. `src/update.js` — "Bot güncellemesi var" uyarısı.
 - Modüller: barbar (`rotation.js`, `ui.js`), inşaat (`build.js`, `build-ui.js`), araştırma (`research.js`,
-  `research-ui.js`), deney (`deney.js`, `deney-ui.js`), ticaret (`ticaret.js`, `ticaret-ui.js`). Botlar birbirinden bağımsızdır, sadece istek katmanını paylaşır.
+  `research-ui.js`), deney (`deney.js`, `deney-ui.js`), ticaret (`ticaret.js`, `ticaret-ui.js`), üzüm (`uzum.js`, `uzum-ui.js`). Botlar birbirinden bağımsızdır, sadece istek katmanını paylaşır.
 - Yeni bot eklerken: `IB.BOTS` (`src/api.js`, Açık tiki) ve `src/dock.js`'teki `BOTS` listesine de ekle.
 - Kalıcı durum oyun sayfasının localStorage'ında, `ikabot.*` anahtarlarıyla tutulur.
 - Kök `manifest.json` eski yöntemle yerel eklenti olarak da yüklenebilir; dosya listesinin asıl kaynağı odur.
@@ -90,3 +90,10 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   function=loadTransportersWithFreight; cargo_resource / cargo_tradegood1..4, transporters = ceil(miktar / gemi kapasitesi),
   premium/jet/ambrosia/price alanları 0 zorlanır. Gemi kapasitesi `ship_capacity` vb. betik değişkeninden okunuyor
   (okunamazsa 500 sayılır ve günlüğe form alan adları yazılır). Sorun çıkarsa Günlük dökümünü ve `ikabot.ticaret.log`'u iste.
+- **Üzüm kontrol botu canlıda henüz doğrulanmadı** (`src/uzum.js`, anahtar `ikabot.uzum.v1`: `{sourceId, sourceName, cities}`).
+  Şehrin üzümü `G.city`'nin döndürdüğü `wine`'dan (`wineOf` in `src/game.js`: başlıktaki `currentResources['1']`,
+  `wineSpendings` saatlik, `producedTradegood === 1` ise `tradegoodProduction × 3600` düşülür). Yoldaki üzüm
+  `G.incomingWine(snapshot.movements, hedef)` (kendi, dönmeyen nakliyat, `resources` içinde `wine` sınıfı). Kural (kullanıcı
+  isteği): stok + yoldaki < 12 saatlik tüketim → 24 saatlik tüketim, 500'lük gemilere yukarı yuvarlanarak gönderilir; kaynak
+  kendi 12 saatini tutar. Tek kaynak şehir seçimi benim tasarım kararım. Doğrulanmamış: `wineSpendings`'in gerçek tüketim
+  (şarap presi indirimi dahil) olduğu, hareket listesindeki üzüm sınıfı. Sorun çıkarsa Günlük dökümünü ve `ikabot.uzum.log`'u iste.

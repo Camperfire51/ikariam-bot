@@ -27,6 +27,8 @@
         "src/deney-ui.js",
         "src/ticaret.js",
         "src/ticaret-ui.js",
+        "src/uzum.js",
+        "src/uzum-ui.js",
         "src/update.js"
       ],
       "run_at": "document_idle",

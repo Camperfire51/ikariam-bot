@@ -69,12 +69,12 @@
       </div>
       <div class="status" id="passiveNote" style="display:none">Bot başka bir sekmede çalışıyor. Bu sekme sadece durumu gösterir; ayarları çalışan sekmeden yap.</div>
       <div class="tbl" id="tbl" style="display:none">
-        <div class="tbl-note">Askerler köy tipine göre aralık aralık girilir (1-9, 10-19, 20-29; 30-39 ve üstü şimdilik kapalı; her aralıkta köyün kralı, savaş alanı ve birlikleri değişir). Aralığın bütün seviyelerine tam olarak buradaki askerler gider, bu yüzden aralığın son seviyesini rahat kesecek kadar yaz. Kayıp: her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı. Bunu bot kendisi doldurur: her saldırının askerleri dönerken kaç tanesinin öldüğünü oyundan ölçer ve aralığın son 5 ölçümünün en büyüğünü yazar; asker havuzu ölecekleri buna göre önceden basar. Elle de değiştirebilirsin, sonraki ölçüm üzerine yazar. Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
+        <div class="tbl-note">Her seviye için ayrı satır: o seviyeye tam olarak satırdaki askerler gider (şimdilik 1-19 dolu; en fazla 29. seviyeye kadar satır eklenebilir). <b>Kayıp</b>: her birimin yanında, o birimden ölmesi beklenen sayı. Bunu bot kendisi doldurur: bir seviyeye saldırı yapılıp askerler dönerken kaç tanesinin öldüğünü oyundan ölçer ve o seviyenin satırına yazar (sonraki saldırılarda o seviyenin son ${IB.LOSS_SAMPLES} ölçümünün en büyüğü); asker havuzu ölecekleri buna göre önceden basar. Elle de değiştirebilirsin, sonraki ölçüm üzerine yazar. Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
         <div class="tbl-note"><b>Köyde kalan mal:</b> saldırıdan sonra köyde kaynak kaldıysa askerler dönünce her zaman şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyün süresini uzatır, sonra geri döner; yenisi basılmaz), 60-90 sn sonra 30 hoplit + 12 havan topu kalan malın tamamını alacak kadar gemiyle gider; gönderilir gönderilmez ölecek hoplitlerin yerine 3 hoplit basılır. Gemi yetmezse dönünce bu tur tekrarlanır. Sayılar sabittir, değiştirilemez. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
         <div class="tbl-note" id="tblInfo"></div>
         <div id="tblRows" style="display:grid;gap:5px"></div>
         <div class="row">
-          <button id="tblAdd">+ Aralık ekle</button>
+          <button id="tblAdd">+ Seviye ekle</button>
           <button class="danger" id="tblReset">Varsayılana dön</button>
         </div>
       </div>
@@ -264,7 +264,7 @@
         <div class="lv-unit" data-u>
           <select data-t="unit">${unitOptions(id)}</select>
           <input type="number" data-t="count" min="0" value="${n}" title="Gidecek sayı">
-          ${losses ? `<span>kayıp</span><input type="number" data-t="loss" min="0" value="${losses[id] || 0}" title="Bu birimden saldırı başına ölmesi beklenen. Bot her saldırıdan sonra oyundan ölçüp otomatik doldurur (son 5 ölçümün en büyüğü); asker havuzu bu kadar fazladan basar.">` : ''}
+          ${losses ? `<span>kayıp</span><input type="number" data-t="loss" min="0" value="${losses[id] || 0}" title="Bu birimden ölmesi beklenen. Bot bu seviyeye saldırınca oyundan ölçüp otomatik doldurur; asker havuzu bu kadar fazladan basar.">` : ''}
           <button class="danger" data-a="delUnit" title="Birimi çıkar">✕</button>
         </div>`
       )
@@ -292,27 +292,27 @@
     }
   }
 
-  function tierHtml(r) {
+  function levelHtml(r) {
     const units = unitsHtml(r.units, r.losses);
-    const m = IB.measuredLosses(r.from);
+    const m = IB.measuredLosses(r.level);
     const note = m
-      ? `<span title="Kayıplar bot tarafından oyundan ölçülüp yazılıyor (son ${IB.LOSS_SAMPLES} ölçümün en büyüğü)">kayıp: ${m.count} ölçüm</span>`
-      : '<span title="Bu aralıkta henüz saldırı dönmedi; ilk saldırının askerleri dönerken kayıp ölçülüp yazılır">kayıp henüz ölçülmedi</span>';
+      ? `<span title="Kayıp bot tarafından oyundan ölçülüp yazıldı (son ${IB.LOSS_SAMPLES} ölçümün en büyüğü)">kayıp ölçüldü (${m.count})</span>`
+      : '<span title="Bu seviyeye henüz saldırı dönmedi; ilk saldırının askerleri dönerken kayıp ölçülüp yazılır">kayıp henüz ölçülmedi</span>';
     return `
-      <div class="lv" data-lv data-from="${r.from}">
+      <div class="lv" data-lv data-level="${r.level}">
         <div class="lv-head">
-          <b>Seviye ${IB.tierLabel(r.from)}</b>
+          <b>Seviye ${r.level}</b>
           ${note}
-          <button class="danger" data-a="delRow" title="Aralığı sil">✕</button>
+          <button class="danger" data-a="delRow" title="Seviyeyi sil">✕</button>
         </div>
-        ${units || '<div class="tbl-note err">Bu aralıkta asker yok; aralık kullanılamaz.</div>'}
+        ${units || '<div class="tbl-note err">Bu seviyede asker yok; seviye kullanılamaz.</div>'}
         <div><button data-a="addUnit">+ birim</button></div>
       </div>`;
   }
 
   function readTable() {
     return [...$('tblRows').querySelectorAll('[data-lv]')].map((el) => ({
-      from: Number(el.dataset.from),
+      level: Number(el.dataset.level),
       units: readUnits(el),
       losses: readUnits(el, 'loss'),
     }));
@@ -320,12 +320,12 @@
 
   function tableInfo(rows) {
     const max = IB.maxTableLevel();
-    const unused = rows.filter((r) => r.from > max && Object.keys(r.units).length).map((r) => IB.tierLabel(r.from));
+    const unused = rows.filter((r) => r.level > max && Object.keys(r.units).length).map((r) => r.level);
     $('tblInfo').classList.toggle('err', !max || unused.length > 0);
     $('tblInfo').textContent = !max
-      ? '1-9 aralığı tanımlı değil (ya da askeri yok); rotasyon başlatılamaz.'
+      ? '1. seviye tanımlı değil (ya da askeri yok); rotasyon başlatılamaz.'
       : `Rotasyonlar seviye 1-${max} arasında çalışır (tablodaki son seviyeye kadar vurulur).` +
-        (unused.length ? ` Arada eksik ya da askersiz aralık olduğu için ${unused.join(', ')} kullanılmaz.` : '');
+        (unused.length ? ` Arada eksik ya da askersiz seviye olduğu için ${unused.join(', ')} kullanılmaz.` : '');
   }
 
   let tableSelfSave = false;
@@ -337,20 +337,20 @@
 
   function buildTable() {
     const rows = IB.getTable();
-    $('tblRows').innerHTML = rows.map(tierHtml).join('');
+    $('tblRows').innerHTML = rows.map(levelHtml).join('');
     tableInfo(rows);
-    const next = nextTier(rows);
-    $('tblAdd').textContent = next ? `+ Aralık ekle (${IB.tierLabel(next)})` : '+ Aralık ekle';
+    const next = nextLevel(rows);
+    $('tblAdd').textContent = next ? `+ Seviye ekle (${next})` : `+ Seviye ekle (en fazla ${IB.MAX_LEVEL})`;
     const passive = M.passive;
     for (const el of $('tbl').querySelectorAll('input, select, button')) el.disabled = passive;
     if (!next) $('tblAdd').disabled = true;
   }
 
-  // Eklenecek sıradaki aralık: tablodaki son aralığın bir üstü (hiç yoksa 1-9).
-  function nextTier(rows) {
+  // Eklenecek sıradaki seviye: tablodaki son seviyenin bir üstü (hiç yoksa 1; en fazla IB.MAX_LEVEL).
+  function nextLevel(rows) {
     const last = rows[rows.length - 1];
-    if (!last) return 1;
-    return IB.TIER_STARTS.find((s) => s > last.from) || null;
+    const n = last ? last.level + 1 : 1;
+    return n <= IB.MAX_LEVEL ? n : null;
   }
 
   $('tableBtn').addEventListener('click', () => {
@@ -374,7 +374,7 @@
     const rows = readTable();
     const row = rows[idx];
     if (btn.dataset.a === 'delRow') {
-      if (!window.confirm(`Seviye ${IB.tierLabel(row.from)} aralığı tablodan silinsin mi?`)) return;
+      if (!window.confirm(`Seviye ${row.level} tablodan silinsin mi?`)) return;
       rows.splice(idx, 1);
     } else editUnits(btn, lvEl, row.units);
     saveTable(rows);
@@ -384,14 +384,11 @@
   $('tblAdd').addEventListener('click', () => {
     if (M.passive) return;
     const rows = IB.getTable();
-    const from = nextTier(rows);
-    if (!from) return;
+    const level = nextLevel(rows);
+    if (!level) return;
     const last = rows[rows.length - 1];
-    rows.push(
-      last
-        ? { from, units: { ...last.units }, losses: { ...last.losses } }
-        : { from, units: { [IB.HOPLITE]: 1 }, losses: {} }
-    );
+    // Yeni seviye bir öncekinin askerleriyle başlar; kaybı o seviyeye ilk saldırıda ölçülür.
+    rows.push({ level, units: last ? { ...last.units } : { [IB.HOPLITE]: 1 }, losses: {} });
     saveTable(rows);
     buildTable();
   });

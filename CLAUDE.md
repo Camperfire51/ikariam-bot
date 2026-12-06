@@ -54,15 +54,15 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   sadece Açık tiki.
 - **Ana saldırı kayıpları otomatik ölçülüyor, canlıda henüz doğrulanmadı** (`measureMainLoss` in `src/rotation.js`,
   `IB.recordLoss`/`IB.applyMeasuredLosses` in `src/table.js`, anahtar `ikabot.barbar.losses.v1`): dönüş yolundaki
-  ordu (`isFleetReturning`, bu adadan, sadece gönderilen birimler) okunur, kayıp = gönderilen − dönen. Tablodaki aralık kaybı =
-  son 5 ölçümün birim başına en büyüğü (kullanıcı isteği: kayıplar otomatik dolsun, bot kendi bassın). Günlükte
+  ordu (`isFleetReturning`, bu adadan, sadece gönderilen birimler) okunur, kayıp = gönderilen − dönen. Ölçüm o seviyenin satırına yazılır:
+  seviyenin son 3 ölçümünün birim başına en büyüğü (kullanıcı isteği: her seviye bir kez denenince kayıp otomatik dolsun, bot kendi bassın). Günlükte
   "Seviye N kaybı (oyundan ölçüldü)" satırı çıkmıyorsa Günlük dökümünü iste.
-- **Barbar asker tablosu aralık aralık** (`src/table.js`, anahtar `ikabot.barbar.tiers.v1`): 1-9, 10-19, 20-29
-  (köy tipi/kral/savaş alanı değişimi, Ikariam wiki "Barbarian Kings"). **30-39 ve üstü kullanıcı isteğiyle kapalı**
-  (`IB.TIER_STARTS = [1, 10, 20]`); açmak için kullanıcı ayrıca istemeli. 10-19 ve 20-29 askerleri kullanıcının verdiği
-  düzen + 12 havan topu (mancınık oyunda artık kullanılmıyor; listede kalsın, silme), canlıda denenmedi. Ganimet gemisi
-  elle girilmez: erken gönderimde köy kaynağı gömülü wiki tablosundan (`IB.villageLoot`) alınır. Kayıp birim başına (`losses: {birim: sayı}`). Eski seviye tablosu
-  (`ikabot.barbar.table.v1`) sadece ilk geçişte okunur (9. seviye).
+- **Barbar asker tablosu seviye seviye** (`src/table.js`, anahtar `ikabot.barbar.levels.v1`): kullanıcı isteğiyle aralık
+  tablosundan (`ikabot.barbar.tiers.v1`, artık kullanılmıyor) geri dönüldü. Şimdilik 1-19 dolu (eski seviye tablosu
+  `ikabot.barbar.table.v1`'den ya da varsayılandan: hoplit + 10. seviyeden itibaren 12 havan topu); 20 ve üstünü kullanıcı
+  sonra dolduracak. Satır en fazla `IB.MAX_LEVEL = 29` (30 ve üstü kullanıcı isteğiyle kapalı; açmak için ayrıca istemeli).
+  Mancınık oyunda artık kullanılmıyor (havan topu); listede kalsın, silme. Ganimet gemisi elle girilmez: erken gönderimde
+  köy kaynağı gömülü wiki tablosundan (`IB.villageLoot`) alınır. Kayıp birim başına (`losses: {birim: sayı}`).
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in
   `src/rotation.js`). Ana saldırı dönünce köyde kaynak kaldıysa **her zaman** (miktar ne olursa olsun; eski "Ek
   seferler" seçeneği kullanıcı isteğiyle kaldırıldı, geri getirme): 1 şahmerdan (köyün süresini uzatır, geri döner; tekrar basılmaz),

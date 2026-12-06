@@ -258,7 +258,7 @@
       if (!originId || !colonyId) throw new GameError('Kaynak şehir ve barbar sömürgesi seçilmeli.', 'config');
       if (originId === colonyId) throw new GameError('Kaynak şehir ile barbar sömürgesi aynı olamaz.', 'config');
       const tableMax = IB.maxTableLevel();
-      if (!tableMax) throw new GameError('Seviye tablosu boş ya da 1-9 aralığı tanımlı değil; önce tabloyu düzenle.', 'config');
+      if (!tableMax) throw new GameError('Seviye tablosu boş ya da 1. seviye tanımlı değil; önce tabloyu düzenle.', 'config');
 
       // Çakışma sadece doğrulanmış (çalışan) rotasyonlarla aranır; önce doğrulanan rotasyon çalışır,
       // çakışan ikincisi hata gösterip ayarı düzeltilene kadar tekrar dener.
@@ -495,7 +495,7 @@
         }
         const msg =
           `Seviye tablosunun son seviyesi ${limit} tamamlandı (köy bir sonraki kurulumda seviye ${level} olacak). ` +
-          'Sömürgeyi elle sil/yeniden kurup kartta yeni sömürgeyi seç ya da tabloya sonraki aralığı ekle; o zamana kadar ara ara bakılıyor.';
+          'Sömürgeyi elle sil/yeniden kurup kartta yeni sömürgeyi seç ya da tabloya sonraki seviyeyi ekle; o zamana kadar ara ara bakılıyor.';
         if (st.notified.maxDone !== limit) {
           st.notified.maxDone = limit; // tablo genişleyip yeni son seviye bitince yine bildirilir
           this.save();
@@ -837,7 +837,7 @@
     }
 
     // Ana saldırının askerleri dönüş yolundaysa (savaş olmuş, hareket listesi sağ kalanları gösterir) kaybı ölç, sakla ve
-    // seviye tablosundaki o aralığın "kayıp" değerini otomatik güncelle (bkz. IB.recordLoss); asker havuzu ölecekleri
+    // seviye tablosunda o seviyenin "kayıp" değerini otomatik güncelle (bkz. IB.recordLoss); asker havuzu ölecekleri
     // buna göre önceden basar. Her saldırı için bir kez. Askerlerin hepsi öldüyse dönen hareket olmaz, ölçülemez.
     // Dönen ordu bu rotasyonun adasından, bu kaynak şehirden olmalı ve sadece gönderilen birimlerden oluşmalı
     // (taktiğin ordusu ya da tek dönen şahmerdan karışmasın).
@@ -871,8 +871,8 @@
       this.log(
         `Seviye ${la.level} kaybı (oyundan ölçüldü): ${fmt(lost)} (dönen: ${IB.describeUnits(back.units)}).` +
           (res
-            ? ` Seviye ${IB.tierLabel(res.from)} aralığının kaybı otomatik güncellendi: ${fmt(res.after)}` +
-              ` (son ${res.count} ölçümün en büyüğü${JSON.stringify(res.before) !== JSON.stringify(res.after) ? '; önce: ' + fmt(res.before) : ''}).`
+            ? ` Seviye tablosunda ${res.level}. seviyenin kaybı otomatik güncellendi: ${fmt(res.after)}` +
+              ` (${res.count > 1 ? `son ${res.count} ölçümün en büyüğü` : 'ilk ölçüm'}${JSON.stringify(res.before) !== JSON.stringify(res.after) ? '; önce: ' + fmt(res.before) : ''}).`
             : '')
       );
       if (cfg.autoTrain) this.needStockCheck = true;

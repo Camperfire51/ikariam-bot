@@ -1,28 +1,25 @@
-// Barbar köyü asker tablosu. Seviye seviye değil, köyün tipine göre aralık aralık tutulur: 1-9, 10-19, 20-29 (30-39 ve üstü şimdilik kapalı)
-// (her aralıkta köyün kralı, savaş alanı ve birlik türleri değişir). Bir aralığın bütün seviyelerine aynı askerler gider;
-// askerler aralığın son seviyesini rahat kesecek kadar seçilir. Panelden düzenlenir ve localStorage'da tutulur.
+// Barbar köyü asker tablosu: her seviye için ayrı satır (seviye, gidecek askerler, birim başına beklenen kayıp).
+// Panelden düzenlenir ve localStorage'da tutulur; tüm sekmeler aynı tabloyu kullanır. Her seviyeye tam olarak o satırdaki
+// askerler gider. Kayıplar bot tarafından doldurulur: bir seviyeye saldırı yapılıp askerler dönerken kaç tanesinin
+// öldüğü oyundan ölçülür ve o seviyenin satırına yazılır (bkz. IB.recordLoss).
+// Şimdilik 1-19 dolu (eski seviye tablosundan); en fazla 29. seviyeye kadar satır eklenebilir (30 ve üstü kapalı).
 (() => {
   const IB = (window.IkaBot = window.IkaBot || {});
 
-  const KEY = 'ikabot.barbar.tiers.v1';
-  const OLD_KEY = 'ikabot.barbar.table.v1'; // eski seviye seviye tablo (sadece ilk geçişte okunur, silinmez)
+  const KEY = 'ikabot.barbar.levels.v1';
+  const OLD_KEY = 'ikabot.barbar.table.v1'; // eski seviye seviye tablo (yeni tablo ilk kurulurken okunur, silinmez)
 
   const HOPLITE = '303';
   const RAM = '307'; // Şahmerdan / Koçbaşı
-  const CATAPULT = '306'; // Mancınık
+  const CATAPULT = '306'; // Mancınık (artık kullanılmıyor; listede kalır)
   const MORTAR = '305'; // Havan topu
-  const STEAM_GIANT = '308';
-  const SWORDSMAN = '302';
-  const CARABINEER = '304'; // Sülfür tüfekçi
-  const COOK = '310';
-  const DOCTOR = '311';
 
   const SPEARMAN = '315'; // Mızrakçı (sömürgeden kaynak şehre yollanır)
 
   IB.HOPLITE = HOPLITE;
   IB.CATAPULT = CATAPULT;
   IB.SPEARMAN = SPEARMAN;
-  // Kuşatma birimleri barbar savaşında ölmez (39. seviyeye kadar barbarların uzak menzilli/topçu birimi yok);
+  // Kuşatma birimleri barbar savaşında ölmez (barbarların uzak menzilli/topçu birimi yok);
   // aynı şehri kullanan rotasyonlar bunları sırayla kullanır (toplanmaz).
   IB.SIEGE_UNITS = new Set([RAM, CATAPULT, MORTAR]);
 
@@ -45,12 +42,8 @@
   ];
   IB.UNIT_NAMES = Object.fromEntries(IB.LAND_UNITS);
 
-  // ---------- Aralıklar ----------
-  // Aralık başlangıçları sabittir. Şimdilik en fazla 20-29 (kullanıcı isteği: 30-39 ve üstü kapalı).
-  IB.TIER_STARTS = [1, 10, 20];
-  IB.tierEnd = (from) => (from === 1 ? 9 : from >= 50 ? 50 : from + 9);
-  IB.tierStartOf = (level) => [...IB.TIER_STARTS].reverse().find((s) => level >= s) || 1;
-  IB.tierLabel = (from) => (from === IB.tierEnd(from) ? `${from}` : `${from}-${IB.tierEnd(from)}`);
+  // Tabloya eklenebilecek en yüksek seviye (kullanıcı isteği: 30 ve üstü şimdilik kapalı).
+  IB.MAX_LEVEL = 29;
 
   // Köyde yağmalanabilecek kaynak (altın hariç), seviye 1-39 (Ikariam wiki, Barbarian Kings). Erken gönderimde köy henüz
   // kurulmadığı için kaynağı oyunda görünmez; ganimet gemisi bu tablodan otomatik hesaplanır (bkz. rotation.js shipPlan).
@@ -62,25 +55,38 @@
   ];
   IB.villageLoot = (level) => VILLAGE_LOOT[level - 1] || 0;
 
-  // Varsayılan tablo: aralık başı, askerler, beklenen kayıp (birim başına).
-  // 1-9: eski tablonun 9. seviyesi. 10-19 ve 20-29: kullanıcının verdiği düzen (ön saf buhar devi, yan saf kılıç ustası,
-  // uzak menzil sülfür tüfekçi, hekim ve aşçı) + sur için havan topu (küçük savaş alanının topçu yeri 12; mancınık artık
-  // kullanılmıyor). Kayıplar bilinmiyor (0); panelden girilir.
-  const DEFAULT_TIERS = [
-    { from: 1, units: { [HOPLITE]: 72 }, losses: {} },
-    {
-      from: 10,
-      units: { [STEAM_GIANT]: 160, [SWORDSMAN]: 60, [CARABINEER]: 35, [MORTAR]: 12, [DOCTOR]: 12, [COOK]: 12 },
-      losses: {},
-    },
-    {
-      from: 20,
-      units: { [STEAM_GIANT]: 400, [SWORDSMAN]: 60, [CARABINEER]: 70, [MORTAR]: 12, [DOCTOR]: 24, [COOK]: 24 },
-      losses: {},
-    },
+  // Varsayılan tablo: eski seviye tablosunun 1-19. seviyeleri (seviye, hoplit, havan topu, hoplit kaybı).
+  // 10. seviyeden itibaren sur için 12 havan topu (eskiden mancınıktı). Kayıplar başlangıç tahminidir; seviyeye
+  // saldırı yapılınca oyundan ölçülen değer yazılır.
+  const DEFAULT_ROWS = [
+    [1, 2, 0, 0],
+    [2, 3, 0, 0],
+    [3, 6, 0, 0],
+    [4, 9, 0, 0],
+    [5, 33, 0, 0],
+    [6, 43, 0, 0],
+    [7, 54, 0, 0],
+    [8, 72, 0, 0],
+    [9, 72, 0, 0],
+    [10, 72, 12, 2],
+    [11, 90, 12, 2],
+    [12, 90, 12, 4],
+    [13, 90, 12, 4],
+    [14, 102, 12, 12],
+    [15, 115, 12, 16],
+    [16, 164, 12, 20],
+    [17, 167, 12, 26],
+    [18, 187, 12, 46],
+    [19, 194, 12, 48],
   ];
+  const INITIAL_MAX = 19; // ilk kurulumda alınan son seviye (20. ve üstü sonra elle doldurulacak)
 
-  IB.defaultTable = () => JSON.parse(JSON.stringify(DEFAULT_TIERS));
+  IB.defaultTable = () =>
+    DEFAULT_ROWS.map(([level, hoplites, mortars, loss]) => {
+      const units = { [HOPLITE]: hoplites };
+      if (mortars) units[MORTAR] = mortars;
+      return { level, units, losses: loss ? { [HOPLITE]: loss } : {} };
+    });
 
   const int = (v) => Math.max(0, Math.floor(Number(v) || 0));
 
@@ -90,75 +96,58 @@
     return units;
   };
 
-  // Bozuk/eksik satırlar temizlenir; geçersiz ya da tekrar eden aralık atılır. Kayıp sadece aralıkta olan birimler için tutulur.
+  // Bozuk/eksik satırlar temizlenir; aynı seviyeden ikincisi ve izin verilen aralık dışı atılır. Kayıp sadece satırda
+  // olan birimler için tutulur. Sonuç seviyeye göre sıralıdır.
   function normalize(rows) {
     const seen = new Set();
     const out = [];
     for (const r of Array.isArray(rows) ? rows : []) {
-      const from = int(r && r.from);
-      if (!IB.TIER_STARTS.includes(from) || seen.has(from)) continue;
-      seen.add(from);
+      const level = int(r && r.level);
+      if (!level || level > IB.MAX_LEVEL || seen.has(level)) continue;
+      seen.add(level);
       const units = cleanUnits(r.units);
       const losses = {};
-      for (const [id, n] of Object.entries(cleanUnits(r.losses))) if (units[id]) losses[id] = n;
-      out.push({ from, units, losses });
+      for (const [id, n] of Object.entries(cleanUnits(r.losses))) if (units[id]) losses[id] = Math.min(n, units[id]);
+      out.push({ level, units, losses });
     }
-    return out.sort((a, b) => a.from - b.from);
+    return out.sort((a, b) => a.level - b.level);
   }
 
-  // Tek seferlik geçiş: eski seviye seviye tablo varsa 1-9 aralığı onun 9. seviyesinden alınır (eski kayıp hoplit
-  // sayısıydı); 10-19 ve 20-29 varsayılandır.
+  // İlk kurulum (2026-12-06, aralık tablosundan seviye seviye tabloya dönüş): eski seviye seviye tablo kayıtlıysa
+  // (kullanıcının kendi değerleri) onun 1-19. seviyeleri, yoksa varsayılan tablo alınır. Mancınık havan topuna çevrilir,
+  // eski tek sayılı kayıp hoplit kaybı olur. Aralık tablosu (ikabot.barbar.tiers.v1) artık kullanılmaz, silinmez.
   try {
     if (localStorage.getItem(KEY) === null) {
+      let rows = IB.defaultTable();
       const old = JSON.parse(localStorage.getItem(OLD_KEY) || 'null');
-      const tiers = IB.defaultTable();
       if (Array.isArray(old)) {
-        const r = old.find((x) => x && int(x.level) === 9);
-        if (r && Object.keys(cleanUnits(r.units)).length) {
-          const t = tiers[0];
-          t.units = cleanUnits(r.units);
-          t.losses = int(r.losses) && t.units[HOPLITE] ? { [HOPLITE]: int(r.losses) } : {};
-        }
-        localStorage.setItem(KEY, JSON.stringify(normalize(tiers)));
-      }
-    }
-  } catch (e) {}
-
-  // Tek seferlik (2026-12-05): kayıtlı aralık tablosunda 10-19 ve 20-29 askerleri yeni düzenle değiştirilir,
-  // 30-39 ve üstü silinir (normalize zaten atar).
-  const MIG2_KEY = 'ikabot.barbar.tiers.mig2';
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw && !localStorage.getItem(MIG2_KEY)) {
-      const rows = normalize(JSON.parse(raw));
-      for (const d of DEFAULT_TIERS.filter((x) => x.from !== 1)) {
-        const r = rows.find((x) => x.from === d.from);
-        if (r) Object.assign(r, { units: { ...d.units }, losses: { ...d.losses } });
-        else rows.push(JSON.parse(JSON.stringify(d)));
+        const conv = old
+          .filter((r) => r && int(r.level) >= 1 && int(r.level) <= INITIAL_MAX)
+          .map((r) => {
+            const units = cleanUnits(r.units);
+            if (units[CATAPULT]) {
+              units[MORTAR] = (units[MORTAR] || 0) + units[CATAPULT];
+              delete units[CATAPULT];
+            }
+            const losses =
+              r.losses && typeof r.losses === 'object'
+                ? cleanUnits(r.losses)
+                : int(r.losses) && units[HOPLITE]
+                  ? { [HOPLITE]: int(r.losses) }
+                  : {};
+            return { level: int(r.level), units, losses };
+          })
+          .filter((r) => Object.keys(r.units).length);
+        // Eski tabloda eksik seviye varsa varsayılandan tamamlanır.
+        if (conv.length) rows = normalize([...conv, ...rows]);
       }
       localStorage.setItem(KEY, JSON.stringify(normalize(rows)));
     }
-    localStorage.setItem(MIG2_KEY, '1');
   } catch (e) {}
 
-  // Tek seferlik (2026-12-05): mancınık artık kullanılmıyor, yerine havan topu. Kayıtlı tabloda mancınık havan topuna
-  // çevrilir; 10-19 ve 20-29 aralıklarında havan topu yoksa 12 eklenir. (Elle eklenen ganimet alanı artık yok.)
-  const MIG3_KEY = 'ikabot.barbar.tiers.mig3';
+  // Kaldırılan "Ek seferler" bölümünün kaydı (köyde kalan mal artık hep şahmerdan taktiğiyle alınır).
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw && !localStorage.getItem(MIG3_KEY)) {
-      const rows = normalize(JSON.parse(raw));
-      for (const r of rows) {
-        if (r.units[CATAPULT]) {
-          r.units[MORTAR] = (r.units[MORTAR] || 0) + r.units[CATAPULT];
-          delete r.units[CATAPULT];
-          delete r.losses[CATAPULT];
-        }
-        if (r.from !== 1 && !r.units[MORTAR]) r.units[MORTAR] = 12;
-      }
-      localStorage.setItem(KEY, JSON.stringify(normalize(rows)));
-    }
-    localStorage.setItem(MIG3_KEY, '1');
+    localStorage.removeItem('ikabot.barbar.follow.v1');
   } catch (e) {}
 
   IB.getTable = () => {
@@ -169,10 +158,12 @@
     return IB.defaultTable();
   };
 
+  const LOSS_KEY = 'ikabot.barbar.losses.v1';
+
   const tableListeners = new Set();
   IB.onTableChange = (fn) => tableListeners.add(fn);
   const emitTable = () => tableListeners.forEach((fn) => { try { fn(); } catch (e) {} });
-  window.addEventListener('storage', (e) => { if (e.key === KEY) emitTable(); });
+  window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === LOSS_KEY) emitTable(); });
 
   IB.saveTable = (rows) => {
     try {
@@ -188,40 +179,29 @@
     emitTable();
   };
 
-  // Kaldırılan "Ek seferler" bölümünün kaydı (köyde kalan mal artık hep şahmerdan taktiğiyle alınır).
-  try {
-    localStorage.removeItem('ikabot.barbar.follow.v1');
-  } catch (e) {}
-
-  const tierFor = (level) => IB.getTable().find((r) => level >= r.from && level <= IB.tierEnd(r.from));
-
-  // Rotasyonun kullanabileceği en yüksek seviye: 1-9'dan başlayıp arada boşluk olmadan askeri tanımlı son aralığın sonu.
+  // Rotasyonun kullanabileceği en yüksek seviye: 1'den başlayıp arada boşluk olmadan askeri tanımlı son seviye.
   IB.maxTableLevel = () => {
-    const filled = new Set(IB.getTable().filter((r) => Object.keys(r.units).length).map((r) => r.from));
+    const levels = new Set(IB.getTable().filter((r) => Object.keys(r.units).length).map((r) => r.level));
     let n = 0;
-    for (const s of IB.TIER_STARTS) {
-      if (!filled.has(s)) break;
-      n = IB.tierEnd(s);
-    }
+    while (levels.has(n + 1)) n++;
     return n;
   };
 
   // expectedLosses: { birim: sayı } — o seviyede ölmesi beklenen askerler (asker havuzu bunları fazladan basar).
   // expectedLoot: köyün o seviyede yağmalanabilir kaynağı (wiki tablosu; erken gönderimde ganimet gemisi bundan hesaplanır).
   IB.planForLevel = (level) => {
-    const row = tierFor(level);
+    const row = IB.getTable().find((r) => r.level === level);
     if (!row || !Object.keys(row.units).length) return null;
-    return { level, tier: row.from, units: { ...row.units }, expectedLosses: { ...row.losses }, expectedLoot: IB.villageLoot(level) };
+    return { level, units: { ...row.units }, expectedLosses: { ...row.losses }, expectedLoot: IB.villageLoot(level) };
   };
 
   // ---------- Ölçülen kayıplar ----------
   // Her ana saldırının askerleri dönerken (savaştan sonra) sağ kalanlar oyundan okunur, ölenler burada saklanır
-  // (bkz. rotation.js measureMainLoss). Tablodaki "kayıp" otomatik doldurulur: aralığın son LOSS_SAMPLES ölçümünde o
-  // birimden ölenlerin en büyüğü (aralığa hep aynı askerler gider, üst seviyeler daha çok kayıp verir; eksik basmaktansa
-  // biraz fazla). Hiç ölçülmemiş birimin (sonradan eklenen) elle girilmiş değeri korunur.
-  const LOSS_KEY = 'ikabot.barbar.losses.v1';
-  const LOSS_KEEP = 60;
-  const LOSS_SAMPLES = 5;
+  // (bkz. rotation.js measureMainLoss). O seviyenin satırındaki "kayıp" otomatik doldurulur: seviye ilk kez
+  // denenince ölçülen değer, sonra o seviyenin son LOSS_SAMPLES ölçümünde her birimden ölenlerin en büyüğü
+  // (eksik basmaktansa biraz fazla). Hiç ölçülmemiş birimin (sonradan eklenen) elle girilmiş değeri korunur.
+  const LOSS_KEEP = 100;
+  const LOSS_SAMPLES = 3;
   IB.LOSS_SAMPLES = LOSS_SAMPLES;
   IB.getLossLog = () => {
     try {
@@ -232,20 +212,20 @@
     }
   };
 
-  // Aralığın ölçülmüş kaybı: { losses: { birim: sayı }, count: ölçüm sayısı } ya da hiç ölçüm yoksa null.
-  IB.measuredLosses = (from) => {
-    const samples = IB.getLossLog().filter((x) => x && x.tier === from).slice(-LOSS_SAMPLES);
+  // Seviyenin ölçülmüş kaybı: { losses: { birim: sayı }, count: ölçüm sayısı } ya da hiç ölçüm yoksa null.
+  IB.measuredLosses = (level) => {
+    const samples = IB.getLossLog().filter((x) => x && Number(x.level) === level).slice(-LOSS_SAMPLES);
     if (!samples.length) return null;
     const losses = {};
     for (const s of samples) for (const id of Object.keys(s.sent || {})) losses[id] = Math.max(losses[id] || 0, int((s.lost || {})[id]));
     return { losses, count: samples.length };
   };
 
-  // Ölçümü tablonun o aralığına yazar. Dönüş: { from, before, after, count } ya da aralık tabloda yoksa null.
-  IB.applyMeasuredLosses = (from) => {
-    const m = IB.measuredLosses(from);
+  // Ölçümü tablonun o seviyesine yazar. Dönüş: { level, before, after, count } ya da seviye tabloda yoksa null.
+  IB.applyMeasuredLosses = (level) => {
+    const m = IB.measuredLosses(level);
     const rows = IB.getTable();
-    const row = rows.find((r) => r.from === from);
+    const row = rows.find((r) => r.level === level);
     if (!m || !row) return null;
     const before = { ...row.losses };
     const after = {};
@@ -255,18 +235,17 @@
     }
     row.losses = after;
     IB.saveTable(rows);
-    return { from, before, after, count: m.count };
+    return { level, before, after, count: m.count };
   };
 
-  // Bir saldırının ölçülen kaybını saklar ve tabloyu günceller.
+  // Bir saldırının ölçülen kaybını saklar ve tablonun o seviyesini günceller.
   IB.recordLoss = ({ level, sent, lost }) => {
-    const tier = IB.tierStartOf(level);
     const list = IB.getLossLog();
-    list.push({ at: Date.now(), level, tier, sent: cleanUnits(sent), lost: cleanUnits(lost) });
+    list.push({ at: Date.now(), level, sent: cleanUnits(sent), lost: cleanUnits(lost) });
     try {
       localStorage.setItem(LOSS_KEY, JSON.stringify(list.slice(-LOSS_KEEP)));
     } catch (e) {}
-    return IB.applyMeasuredLosses(tier);
+    return IB.applyMeasuredLosses(level);
   };
 
   IB.describeUnits = (u) =>

@@ -43,30 +43,35 @@ Panelde her barbar rotasyonu için ayrı bir kart var. **+ Rotasyon ekle** ile i
 Her kartta şu ayarlar var:
 - **Kaynak şehir:** askerlerin çıkacağı ana şehir.
 - **Barbar sömürgesi:** barbar köyü vurulacak adadaki geçici sömürge.
-- **Hangi seviyeye kadar:** ayrı bir "max seviye" ayarı yok. Rotasyon, seviye tablosunda 1-9'dan başlayıp arada boşluk olmadan askeri tanımlı son aralığın sonuna kadar vurur (şu an en fazla 29), sonra uyarı verip bekler (ara ara bakar). Tabloya sonraki aralık eklenince rotasyon kendiliğinden oradan devam eder.
+- **Hangi seviyeye kadar:** ayrı bir "max seviye" ayarı yok. Rotasyon, seviye tablosunda 1. seviyeden başlayıp arada boşluk olmadan askeri tanımlı son seviyeye kadar vurur (şu an 19), sonra uyarı verip bekler (ara ara bakar). Tabloya sonraki seviye eklenince rotasyon kendiliğinden oradan devam eder.
 - Ayarlar Başlat'a basılınca (çalışırken değişince de) doğrulanır. Durmuş rotasyon çakışma kontrolünde sayılmaz. Araştırılmamış birim engel değil (oyunda satın alınabiliyor): günlüğe bilgi düşer, kışla basamıyorsa elle alırsın; şehirde yeterince olunca saldırı gider.
 
 ## Seviye tablosu
-Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler seviye seviye değil, **köy tipine göre aralık aralık** girilir: 1-9, 10-19, 20-29. Her aralıkta köyün kralı, savaş alanı ve barbar birlikleri değişir (wiki: 1-9 mini alan, sadece sopalılar; 10-19 küçük alan, sur 1-8, koçbaşı; 20-29 küçük alan, sur 10-18, baltacılar). **30-39 ve üstü şimdilik kapalı**: aralık eklenemez, rotasyonlar en fazla 29. seviyeye kadar vurur. Aralığın **bütün seviyelerine aynı askerler** gider; askerler aralığın son seviyesini rahat kesecek kadar yazılır (bol asker = az kayıp). Yükseltme durumu gibi otomatik bir hesap yoktur.
+Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler **her seviye için ayrı** girilir; o seviyeye tam olarak satırdaki askerler gider. Şimdilik **1-19 dolu** (eski seviye tablosundan); 20. ve üstü sonra doldurulacak. Tabloya en fazla **29. seviyeye** kadar satır eklenebilir (30 ve üstü kapalı). Yükseltme durumu gibi otomatik bir hesap yoktur.
 
-- **+ Aralık ekle:** silinmiş bir aralığı (en fazla 20-29'a kadar) son aralığın askerleriyle geri ekler. ✕ ile aralık silinir.
-- Her aralıkta **+ birim** ile istediğin kara birimini ekleyip sayısını yazarsın; birimin yanındaki ✕ onu çıkarır.
-- **Kayıp:** her birimin yanında, o birimden saldırı başına ölmesi beklenen sayı; asker havuzu bu kadar fazlasını basar ve yoldaki (henüz savaşmamış) askerlerden düşer. **Bot bunu kendisi doldurur:** her ana saldırının askerleri dönüş yolundayken hareket listesinden sağ kalanlar okunur, ölenler (gönderilen − dönen) günlüğe yazılır ve saklanır (`ikabot.barbar.losses.v1`, son 60 ölçüm). Aralığın kaybı, o aralıktaki son 5 ölçümde her birimden ölenlerin en büyüğü olur (aralığa hep aynı askerler gider, üst seviyeler daha çok kayıp verir; eksik basmaktansa biraz fazla). Kayıp ölçülünce asker havuzu hemen kontrol edilir ve ölecekleri önceden basar. Elle de değiştirilebilir, sonraki ölçüm üzerine yazar; hiç ölçülmemiş birimin (sonradan eklenen) elle girilen değeri korunur. Aralık başlığında kaç ölçüm olduğu görünür. Askerlerin hepsi ölürse dönen hareket olmaz, o saldırı ölçülemez.
-- **Ganimet gemisi otomatik**, tabloda yazılmaz: askerlerin yükü + köydeki kaynak (bkz. Akış). Erken gönderimde köy henüz kurulmadığı için yeni seviyenin kaynağı oyunda görünmez; o seviyenin kaynağı bota gömülü tablodan alınır (Ikariam wiki, seviye 1-39; örn. 20. seviye 21.801, 29. seviye 65.000).
+- **+ Seviye ekle:** son seviyenin bir üstünü, son seviyenin askerleriyle ekler (kaybı boş başlar). ✕ ile seviye silinir.
+- Her seviyede **+ birim** ile istediğin kara birimini ekleyip sayısını yazarsın; birimin yanındaki ✕ onu çıkarır.
+- **Kayıp:** her birimin yanında, o seviyede o birimden ölmesi beklenen sayı; asker havuzu bu kadar fazlasını basar ve yoldaki (henüz savaşmamış) askerlerden düşer. **Bot bunu kendisi doldurur:** bir seviyeye saldırı yapılıp askerler dönüş yolundayken hareket listesinden sağ kalanlar okunur, ölenler (gönderilen − dönen) günlüğe yazılır, saklanır (`ikabot.barbar.losses.v1`, son 100 ölçüm) ve **o seviyenin satırına yazılır**. Seviye ilk kez denenince ölçülen değer yazılır; aynı seviyeye sonraki saldırılarda o seviyenin son 3 ölçümünde her birimden ölenlerin en büyüğü (eksik basmaktansa biraz fazla). Kayıp ölçülünce asker havuzu hemen kontrol edilir ve ölecekleri önceden basar. Elle de değiştirilebilir, sonraki ölçüm üzerine yazar; hiç ölçülmemiş birimin (sonradan eklenen) elle girilen değeri korunur. Seviye başlığında "kayıp ölçüldü" ya da "kayıp henüz ölçülmedi" yazar. Askerlerin hepsi ölürse dönen hareket olmaz, o saldırı ölçülemez.
+- **Ganimet gemisi otomatik**, tabloda yazılmaz: askerlerin yükü + köydeki kaynak (bkz. Akış). Erken gönderimde köy henüz kurulmadığı için yeni seviyenin kaynağı oyunda görünmez; o seviyenin kaynağı bota gömülü tablodan alınır (Ikariam wiki, seviye 1-39; örn. 19. seviye 19.000).
 - **Köyde kalan mal** için tabloda ayar yok: her zaman şahmerdan taktiği uygulanır (bkz. Akış). Eski "Ek seferler" bölümü kaldırıldı.
-- Rotasyonlar 1-9 aralığından başlayıp boşluksuz tanımlı son aralığın sonuna kadar kullanabilir; arada eksik ya da askersiz aralık varsa tablo üstünde uyarı çıkar.
+- Rotasyonlar 1. seviyeden başlayıp boşluksuz tanımlı son seviyeye kadar kullanabilir; arada eksik ya da askersiz seviye varsa tablo üstünde uyarı çıkar.
 - Değişiklik anında kaydedilir, tüm sekmeler aynı tabloyu kullanır; çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır. **Varsayılana dön** aşağıdaki tabloyu geri yükler.
-- **Eski tablodan geçiş:** eski seviye seviye tablo varsa 1-9 aralığı onun 9. seviyesinden alınır (eski kayıp hoplit sayısıdır); Kayıtlı aralık tablosunda 10-19 ve 20-29 askerleri bir kez aşağıdaki düzenle değiştirildi, 30-39 silindi. Mancınık artık kullanılmıyor: kayıtlı tablodaki mancınıklar bir kez havan topuna çevrildi, 10-19 ve 20-29'da havan topu yoksa 12 eklendi. (Mancınık birim listesinde durur.)
+- **Geçiş (aralık tablosundan geri dönüş):** tablo artık `ikabot.barbar.levels.v1` anahtarında. İlk açılışta, kayıtlı eski seviye seviye tablo (`ikabot.barbar.table.v1`, kullanıcının kendi değerleri) varsa onun 1-19. seviyeleri, yoksa aşağıdaki varsayılan alınır; mancınıklar havan topuna çevrilir, eski tek sayılı kayıp hoplit kaybı olur. Bir süre kullanılan aralık tablosu (`ikabot.barbar.tiers.v1`: 10-19 buhar devi düzeni vb.) artık kullanılmaz, silinmez.
 
-**Varsayılan tablo** (10-19 ve 20-29 kullanıcının verdiği düzen; kayıplar başta bilinmiyor, saldırılar döndükçe bot ölçüp kendisi yazar):
+**Varsayılan tablo** (eski seviye tablosu; kayıp başlangıç tahminidir, saldırı yapıldıkça bot ölçüp kendisi yazar):
 
-| Aralık | Askerler | Kayıp |
-|---|---|---|
-| 1-9 | 72 hoplit | – |
-| 10-19 | 160 buhar devi, 60 kılıç ustası, 35 sülfür tüfekçi, 12 havan topu, 12 hekim, 12 aşçı | – |
-| 20-29 | 400 buhar devi, 60 kılıç ustası, 70 sülfür tüfekçi, 12 havan topu, 24 hekim, 24 aşçı | – |
+| Seviye | Hoplit | Havan topu | Kayıp (hoplit) |
+|---|---|---|---|
+| 1 / 2 / 3 / 4 | 2 / 3 / 6 / 9 | – | – |
+| 5 / 6 / 7 | 33 / 43 / 54 | – | – |
+| 8 / 9 | 72 / 72 | – | – |
+| 10 / 11 | 72 / 90 | 12 | 2 / 2 |
+| 12 / 13 | 90 / 90 | 12 | 4 / 4 |
+| 14 / 15 | 102 / 115 | 12 | 12 / 16 |
+| 16 / 17 | 164 / 167 | 12 | 20 / 26 |
+| 18 / 19 | 187 / 194 | 12 | 46 / 48 |
 
-Düzenin mantığı: ön saf tamamen **buhar devi** (kılıç ustası ön safa geçmesin), **kılıç ustası** yan safı tutar, **sülfür tüfekçinin** 3 atımlık cephanesi biter, yedektekiler cephaneyi paylaşıp yerine girer. Surları **havan topu** yıkar (küçük savaş alanının topçu yeri 12). Havan topu ve koçbaşı barbar savaşında ölmez sayılır (barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır. Şahmerdan taktiğinde tek giden şahmerdan da geri döner; asker havuzu onu yoldayken "dönecek" sayar, yenisini basmaz.
+Surları **havan topu** yıkar (mancınık oyunda artık kullanılmıyor; birim listesinde durur). Havan topu ve koçbaşı barbar savaşında ölmez sayılır (barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır. Şahmerdan taktiğinde tek giden şahmerdan da geri döner; asker havuzu onu yoldayken "dönecek" sayar, yenisini basmaz.
 
 ## Akış
 - **Gönderim zamanı (otomatik, ayarı yok):** Askerler köy toparlandıktan rastgele 30-90 sn sonra varacak şekilde yola çıkar. Gönderim = köyün yeniden kurulacağı an − (limandaki sıra + yükleme + yolculuk). Hepsi oyundan okunur:

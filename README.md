@@ -47,7 +47,7 @@ Her kartta şu ayarlar var:
 - Ayarlar Başlat'a basılınca (çalışırken değişince de) doğrulanır. Durmuş rotasyon çakışma kontrolünde sayılmaz. Araştırılmamış birim engel değil (oyunda satın alınabiliyor): günlüğe bilgi düşer, kışla basamıyorsa elle alırsın; şehirde yeterince olunca saldırı gider.
 
 ## Seviye tablosu
-Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler **her seviye için ayrı** girilir; o seviyeye tam olarak satırdaki askerler gider. Şimdilik **1-19 dolu** (eski seviye tablosundan); 20. ve üstü sonra doldurulacak. Tabloya en fazla **29. seviyeye** kadar satır eklenebilir (30 ve üstü kapalı). Yükseltme durumu gibi otomatik bir hesap yoktur.
+Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler **her seviye için ayrı** girilir; o seviyeye tam olarak satırdaki askerler gider. **1-19** eski seviye tablosundan, **20-29** oyunun kendi savaş raporlarından aynen alındı (askerler ve kayıplar; bkz. aşağı). Tablo en fazla **29. seviyeye** kadar (30 ve üstü kapalı). Yükseltme durumu gibi otomatik bir hesap yoktur.
 
 - **+ Seviye ekle:** son seviyenin bir üstünü, son seviyenin askerleriyle ekler (kaybı boş başlar). ✕ ile seviye silinir.
 - Her seviyede **+ birim** ile istediğin kara birimini ekleyip sayısını yazarsın; birimin yanındaki ✕ onu çıkarır.
@@ -58,18 +58,20 @@ Paneldeki **Seviye tablosu** düğmesi tabloyu açar. Askerler **her seviye içi
 - Değişiklik anında kaydedilir, tüm sekmeler aynı tabloyu kullanır; çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır. **Varsayılana dön** aşağıdaki tabloyu geri yükler.
 - **Geçiş (aralık tablosundan geri dönüş):** tablo artık `ikabot.barbar.levels.v1` anahtarında. İlk açılışta, kayıtlı eski seviye seviye tablo (`ikabot.barbar.table.v1`, kullanıcının kendi değerleri) varsa onun 1-19. seviyeleri, yoksa aşağıdaki varsayılan alınır; mancınıklar havan topuna çevrilir, eski tek sayılı kayıp hoplit kaybı olur. Bir süre kullanılan aralık tablosu (`ikabot.barbar.tiers.v1`: 10-19 buhar devi düzeni vb.) artık kullanılmaz, silinmez.
 
-**Varsayılan tablo** (eski seviye tablosu; kayıp başlangıç tahminidir, saldırı yapıldıkça bot ölçüp kendisi yazar):
+**Varsayılan tablo.** 1-19: buhar devi (2, 3, 6, 9, 33, 43, 54, 72, 72, 72, 90, 90, 90, 102, 115, 164, 167, 187, 194), 10. seviyeden itibaren + 12 havan topu; kayıp boş (raporlara göre bu seviyelerde buhar devi ölmüyor). 20-29: oyunun savaş raporlarından (2-6 Aralık 2026 saldırıları). Köyün seviyesi rapordaki barbar ordusundan çıkarıldı (her seviyede +25 piyade, +2 koçbaşı); gönderilen = kalan + ölen. Kayıtlı tabloya bu satırlar bir kez yazılır (`ikabot.barbar.levels.mig.reports`), 1-19'a dokunulmaz.
 
-| Seviye | Hoplit | Havan topu | Kayıp (hoplit) |
-|---|---|---|---|
-| 1 / 2 / 3 / 4 | 2 / 3 / 6 / 9 | – | – |
-| 5 / 6 / 7 | 33 / 43 / 54 | – | – |
-| 8 / 9 | 72 / 72 | – | – |
-| 10 / 11 | 72 / 90 | 12 | 2 / 2 |
-| 12 / 13 | 90 / 90 | 12 | 4 / 4 |
-| 14 / 15 | 102 / 115 | 12 | 12 / 16 |
-| 16 / 17 | 164 / 167 | 12 | 20 / 26 |
-| 18 / 19 | 187 / 194 | 12 | 46 / 48 |
+| Seviye | Buhar devi | Kılıç ustası | Sülfür tüfekçi | Havan topu | Hekim | Aşçı | Kayıp (buhar devi) |
+|---|---|---|---|---|---|---|---|
+| 20 | 257 | 172 | 113 | 12 | 25 | 16 | 0 |
+| 21 | 257 | 172 | 113 | 12 | 25 | 16 | 0 |
+| 22 | 257 | 172 | 113 | 12 | 25 | 16 | 3 |
+| 23 | 254 | 172 | 113 | 12 | 25 | 16 | 4 |
+| 24 | 250 | 172 | 113 | 24 | 25 | 16 | 5 |
+| 25 | 345 | 272 | 143 | 24 | 25 | 16 | 3 |
+| 26 | 342 | 272 | 143 | 24 | 25 | 16 | 3 |
+| 27 | 439 | 60 | 120 | 24 | 25 | 16 | 4 |
+| 28 | 400 | 60 | 70 | 24 | 24 | 16 | 6 |
+| 29 | 500 | 60 | 140 | 24 | 30 | 30 | 3 (savaş sürerken okundu) |
 
 Surları **havan topu** yıkar (mancınık oyunda artık kullanılmıyor; birim listesinde durur). Havan topu ve koçbaşı barbar savaşında ölmez sayılır (barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır. Şahmerdan taktiğinde tek giden şahmerdan da geri döner; asker havuzu onu yoldayken "dönecek" sayar, yenisini basmaz.
 

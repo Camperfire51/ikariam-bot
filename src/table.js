@@ -2,7 +2,7 @@
 // Panelden düzenlenir ve localStorage'da tutulur; tüm sekmeler aynı tabloyu kullanır. Her seviyeye tam olarak o satırdaki
 // askerler gider. Kayıplar bot tarafından doldurulur: bir seviyeye saldırı yapılıp askerler dönerken kaç tanesinin
 // öldüğü oyundan ölçülür ve o seviyenin satırına yazılır (bkz. IB.recordLoss).
-// Şimdilik 1-19 dolu (eski seviye tablosundan); en fazla 29. seviyeye kadar satır eklenebilir (30 ve üstü kapalı).
+// 1-19 eski seviye tablosundan, 20-29 oyunun savaş raporlarından; en fazla 29. seviye (30 ve üstü kapalı).
 (() => {
   const IB = (window.IkaBot = window.IkaBot || {});
 
@@ -55,38 +55,53 @@
   ];
   IB.villageLoot = (level) => VILLAGE_LOOT[level - 1] || 0;
 
-  // Varsayılan tablo: eski seviye tablosunun 1-19. seviyeleri (seviye, hoplit, havan topu, hoplit kaybı).
-  // 10. seviyeden itibaren sur için 12 havan topu (eskiden mancınıktı). Kayıplar başlangıç tahminidir; seviyeye
-  // saldırı yapılınca oyundan ölçülen değer yazılır.
+  // Varsayılan tablo, 1-19: kullanıcının seviye tablosu (seviye, buhar devi, havan topu). 10. seviyeden itibaren sur için
+  // 12 havan topu (eskiden mancınıktı). Oyunun savaş raporlarına göre bu seviyelerde buhar devi neredeyse hiç ölmüyor;
+  // kayıp boş başlar, saldırı yapılınca oyundan ölçülen değer yazılır.
+  const STEAM_GIANT = '308';
+  const SWORDSMAN = '302';
+  const CARABINEER = '304'; // Sülfür tüfekçi
+  const DOCTOR = '311';
+  const COOK = '310';
   const DEFAULT_ROWS = [
-    [1, 2, 0, 0],
-    [2, 3, 0, 0],
-    [3, 6, 0, 0],
-    [4, 9, 0, 0],
-    [5, 33, 0, 0],
-    [6, 43, 0, 0],
-    [7, 54, 0, 0],
-    [8, 72, 0, 0],
-    [9, 72, 0, 0],
-    [10, 72, 12, 2],
-    [11, 90, 12, 2],
-    [12, 90, 12, 4],
-    [13, 90, 12, 4],
-    [14, 102, 12, 12],
-    [15, 115, 12, 16],
-    [16, 164, 12, 20],
-    [17, 167, 12, 26],
-    [18, 187, 12, 46],
-    [19, 194, 12, 48],
+    [1, 2, 0], [2, 3, 0], [3, 6, 0], [4, 9, 0], [5, 33, 0], [6, 43, 0], [7, 54, 0], [8, 72, 0], [9, 72, 0],
+    [10, 72, 12], [11, 90, 12], [12, 90, 12], [13, 90, 12], [14, 102, 12], [15, 115, 12],
+    [16, 164, 12], [17, 167, 12], [18, 187, 12], [19, 194, 12],
   ];
-  const INITIAL_MAX = 19; // ilk kurulumda alınan son seviye (20. ve üstü sonra elle doldurulacak)
+  const INITIAL_MAX = 19; // eski seviye tablosundan alınan son seviye
 
-  IB.defaultTable = () =>
-    DEFAULT_ROWS.map(([level, hoplites, mortars, loss]) => {
-      const units = { [HOPLITE]: hoplites };
+  // 20-29: oyunun kendi savaş raporlarından (2026-12-02 … 12-06, kullanıcının elle yaptığı saldırılar) aynen alındı.
+  // Köyün seviyesi rapordaki barbar ordusundan çıkarıldı (her seviyede +25 piyade, +2 koçbaşı; 20. seviyede baltacı
+  // başlıyor). Gönderilen = rapordaki kalan + ölen. Kayıp = raporda ölen (29. seviye raporu savaş sürerken okundu,
+  // 3. raunda kadar ölen yazıldı; bot ilk saldırıda gerçeğini ölçer).
+  // [seviye, buhar devi, kılıç ustası, sülfür tüfekçi, havan topu, hekim, aşçı, ölen buhar devi]
+  const REPORT_ROWS = [
+    [20, 257, 172, 113, 12, 25, 16, 0],
+    [21, 257, 172, 113, 12, 25, 16, 0],
+    [22, 257, 172, 113, 12, 25, 16, 3],
+    [23, 254, 172, 113, 12, 25, 16, 4],
+    [24, 250, 172, 113, 24, 25, 16, 5],
+    [25, 345, 272, 143, 24, 25, 16, 3],
+    [26, 342, 272, 143, 24, 25, 16, 3],
+    [27, 439, 60, 120, 24, 25, 16, 4],
+    [28, 400, 60, 70, 24, 24, 16, 6],
+    [29, 500, 60, 140, 24, 30, 30, 3],
+  ];
+  const reportRows = () =>
+    REPORT_ROWS.map(([level, sg, sw, ca, mo, doc, cook, lost]) => ({
+      level,
+      units: { [STEAM_GIANT]: sg, [SWORDSMAN]: sw, [CARABINEER]: ca, [MORTAR]: mo, [DOCTOR]: doc, [COOK]: cook },
+      losses: lost ? { [STEAM_GIANT]: lost } : {},
+    }));
+
+  IB.defaultTable = () => [
+    ...DEFAULT_ROWS.map(([level, giants, mortars]) => {
+      const units = { [STEAM_GIANT]: giants };
       if (mortars) units[MORTAR] = mortars;
-      return { level, units, losses: loss ? { [HOPLITE]: loss } : {} };
-    });
+      return { level, units, losses: {} };
+    }),
+    ...reportRows(),
+  ];
 
   const int = (v) => Math.max(0, Math.floor(Number(v) || 0));
 
@@ -143,6 +158,19 @@
       }
       localStorage.setItem(KEY, JSON.stringify(normalize(rows)));
     }
+  } catch (e) {}
+
+  // Tek seferlik (2026-12-06): kayıtlı tabloya 20-29. seviyeler savaş raporlarındaki gibi yazılır (kullanıcı isteği:
+  // raporlardan aynen). Tabloda bu seviyeler zaten varsa üzerine yazılır; 1-19'a dokunulmaz.
+  const MIG_REPORTS_KEY = 'ikabot.barbar.levels.mig.reports';
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw && !localStorage.getItem(MIG_REPORTS_KEY)) {
+      const levels = new Set(REPORT_ROWS.map((r) => r[0]));
+      const rows = normalize(JSON.parse(raw)).filter((r) => !levels.has(r.level));
+      localStorage.setItem(KEY, JSON.stringify(normalize([...rows, ...reportRows()])));
+    }
+    localStorage.setItem(MIG_REPORTS_KEY, '1');
   } catch (e) {}
 
   // Kaldırılan "Ek seferler" bölümünün kaydı (köyde kalan mal artık hep şahmerdan taktiğiyle alınır).

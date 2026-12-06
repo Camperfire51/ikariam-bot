@@ -58,9 +58,8 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   seviyenin son 3 ölçümünün birim başına en büyüğü (kullanıcı isteği: her seviye bir kez denenince kayıp otomatik dolsun, bot kendi bassın). Günlükte
   "Seviye N kaybı (oyundan ölçüldü)" satırı çıkmıyorsa Günlük dökümünü iste.
 - **Barbar asker tablosu seviye seviye** (`src/table.js`, anahtar `ikabot.barbar.levels.v1`): kullanıcı isteğiyle aralık
-  tablosundan (`ikabot.barbar.tiers.v1`, artık kullanılmıyor) geri dönüldü. Şimdilik 1-19 dolu (eski seviye tablosu
-  `ikabot.barbar.table.v1`'den ya da varsayılandan: hoplit + 10. seviyeden itibaren 12 havan topu); 20 ve üstünü kullanıcı
-  sonra dolduracak. Satır en fazla `IB.MAX_LEVEL = 29` (30 ve üstü kullanıcı isteğiyle kapalı; açmak için ayrıca istemeli).
+  tablosundan (`ikabot.barbar.tiers.v1`, artık kullanılmıyor) geri dönüldü. 1-29 dolu: 20-29 oyunun savaş raporlarından (`REPORT_ROWS`, kullanıcı isteği). 1-19 eski seviye tablosu
+  (`ikabot.barbar.table.v1`) ya da varsayılan: buhar devi + 10. seviyeden itibaren 12 havan topu. Satır en fazla `IB.MAX_LEVEL = 29` (30 ve üstü kullanıcı isteğiyle kapalı; açmak için ayrıca istemeli).
   Mancınık oyunda artık kullanılmıyor (havan topu); listede kalsın, silme. Ganimet gemisi elle girilmez: erken gönderimde
   köy kaynağı gömülü wiki tablosundan (`IB.villageLoot`) alınır. Kayıp birim başına (`losses: {birim: sayı}`).
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in

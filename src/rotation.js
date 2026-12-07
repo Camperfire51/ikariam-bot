@@ -258,7 +258,7 @@
       if (!originId || !colonyId) throw new GameError('Kaynak şehir ve barbar sömürgesi seçilmeli.', 'config');
       if (originId === colonyId) throw new GameError('Kaynak şehir ile barbar sömürgesi aynı olamaz.', 'config');
       const tableMax = IB.maxTableLevel();
-      if (!tableMax) throw new GameError('Seviye tablosu boş ya da 1. seviye tanımlı değil; önce tabloyu düzenle.', 'config');
+      if (!tableMax) throw new GameError('Seviye tablosunda askeri tanımlı seviye yok; önce tabloyu düzenle.', 'config');
 
       // Çakışma sadece doğrulanmış (çalışan) rotasyonlarla aranır; önce doğrulanan rotasyon çalışır,
       // çakışan ikincisi hata gösterip ayarı düzeltilene kadar tekrar dener.
@@ -294,7 +294,9 @@
       const units = await G.units(originId);
       const unresearched = new Set();
       for (let lv = 1; lv <= tableMax; lv++) {
-        for (const id of Object.keys(IB.planForLevel(lv).units)) if (!units[id] || units[id].amount === null) unresearched.add(id);
+        const p = IB.planForLevel(lv);
+        if (!p) continue;
+        for (const id of Object.keys(p.units)) if (!units[id] || units[id].amount === null) unresearched.add(id);
       }
       for (const id of Object.keys({ ...TACTIC_RAM, ...TACTIC_UNITS }))
         if (!units[id] || units[id].amount === null) unresearched.add(id);
@@ -502,13 +504,28 @@
           this.log(msg, 'warn');
           IB.notify(`Barbar rotasyonu tablonun son seviyesinde (${this.label})`, msg);
         }
+        this.waitingTable = true;
+        this.setStatus(msg);
+        return MAX_WAIT_SEC;
+      }
+
+      // Köyün seviyesi tabloda yok (ya da askersiz): saldırı gitmez, tabloya eklenene kadar beklenir (kullanıcı isteği:
+      // sadece tabloda olan seviyelere gönderilir). Tablo değişince hemen tekrar bakılır (bkz. IB.onTableChange aşağıda).
+      if (!this.plan(level)) {
+        const msg = `Köy seviye ${level} ama bu seviye seviye tablosunda yok (ya da askeri girilmemiş); saldırı gönderilmiyor. Tabloya seviye ${level} eklenince devam eder.`;
+        if (st.notified.missingLevel !== level) {
+          st.notified.missingLevel = level;
+          this.save();
+          this.log(msg, 'warn');
+          IB.notify(`Barbar rotasyonu: seviye ${level} tabloda yok (${this.label})`, msg);
+        }
+        this.waitingTable = true;
         this.setStatus(msg);
         return MAX_WAIT_SEC;
       }
 
       const units = await G.units(cfg.originId);
       const plan = this.plan(level);
-      if (!plan) throw new GameError(`Seviye ${level} tabloda yok.`, 'safety');
       if (st.nextLevel !== level) {
         st.nextLevel = level;
         this.save();
@@ -1198,12 +1215,13 @@
         const lost = {};
         for (let L = from; L <= to; L++) {
           const p = this.plan(L);
+          if (!p) break; // tabloda olmayan seviyeye saldırılmaz; ondan sonrası için de stok tutulmaz
           for (const [id, n] of Object.entries(p.units)) need[id] = Math.max(need[id] || 0, n + (lost[id] || 0));
           for (const [id, n] of Object.entries(p.expectedLosses || {})) lost[id] = (lost[id] || 0) + n;
           tiers.push({ ...need });
         }
       }
-      return { tiers, from, to, limit };
+      return { tiers, from, to: tiers.length ? from + tiers.length - 1 : to, limit };
     }
 
     // Gönderim zamanı geldi ama asker eksik: basımı asker havuzu yapar (bkz. Manager.ensureStock),
@@ -1728,6 +1746,19 @@
   });
 
   Manager.load();
+  // Seviye tablosu değişince, tablo yüzünden bekleyen (seviyesi tabloda olmayan ya da son seviyeyi bitirmiş) rotasyonlar
+  // hemen tekrar bakar.
+  IB.onTableChange(() => {
+    if (Manager.passive) return;
+    let any = false;
+    for (const r of Manager.rotations) {
+      if (!r.waitingTable) continue;
+      r.waitingTable = false;
+      r.st.nextAt = 0;
+      any = true;
+    }
+    if (any) Manager.wake();
+  });
   // Duraklatma açılıp kapanınca bekleyen döngüyü uyandır (devam ettirilince beklemeden sürsün).
   IB.onPauseChange((bot) => {
     if (bot === 'barbar' && Manager._wake) Manager._wake();

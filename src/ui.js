@@ -320,12 +320,12 @@
 
   function tableInfo(rows) {
     const max = IB.maxTableLevel();
-    const unused = rows.filter((r) => r.level > max && Object.keys(r.units).length).map((r) => r.level);
-    $('tblInfo').classList.toggle('err', !max || unused.length > 0);
+    const missing = IB.missingLevels();
+    $('tblInfo').classList.toggle('err', !max || missing.length > 0);
     $('tblInfo').textContent = !max
-      ? '1. seviye tanımlı değil (ya da askeri yok); rotasyon başlatılamaz.'
-      : `Rotasyonlar seviye 1-${max} arasında çalışır (tablodaki son seviyeye kadar vurulur).` +
-        (unused.length ? ` Arada eksik ya da askersiz seviye olduğu için ${unused.join(', ')} kullanılmaz.` : '');
+      ? 'Askeri tanımlı seviye yok; rotasyon başlatılamaz.'
+      : `Saldırı sadece tablodaki seviyelere gider (son seviye ${max}; köy daha yükseğe çıkınca bekler).` +
+        (missing.length ? ` Tabloda olmayan ya da askersiz seviye: ${missing.join(', ')} — köy bu seviyedeyken saldırı gitmez, eklenince devam eder.` : '');
   }
 
   let tableSelfSave = false;
@@ -340,17 +340,15 @@
     $('tblRows').innerHTML = rows.map(levelHtml).join('');
     tableInfo(rows);
     const next = nextLevel(rows);
-    $('tblAdd').textContent = next ? `+ Seviye ekle (${next})` : `+ Seviye ekle (en fazla ${IB.MAX_LEVEL})`;
+    $('tblAdd').textContent = `+ Seviye ekle (${next})`;
     const passive = M.passive;
     for (const el of $('tbl').querySelectorAll('input, select, button')) el.disabled = passive;
-    if (!next) $('tblAdd').disabled = true;
   }
 
-  // Eklenecek sıradaki seviye: tablodaki son seviyenin bir üstü (hiç yoksa 1; en fazla IB.MAX_LEVEL).
+  // Eklenecek sıradaki seviye: tablodaki son seviyenin bir üstü (hiç yoksa 1). Seviye sınırı yok (kullanıcı isteği).
   function nextLevel(rows) {
     const last = rows[rows.length - 1];
-    const n = last ? last.level + 1 : 1;
-    return n <= IB.MAX_LEVEL ? n : null;
+    return last ? last.level + 1 : 1;
   }
 
   $('tableBtn').addEventListener('click', () => {
@@ -385,7 +383,6 @@
     if (M.passive) return;
     const rows = IB.getTable();
     const level = nextLevel(rows);
-    if (!level) return;
     const last = rows[rows.length - 1];
     // Yeni seviye bir öncekinin askerleriyle başlar; kaybı o seviyeye ilk saldırıda ölçülür.
     rows.push({ level, units: last ? { ...last.units } : { [IB.HOPLITE]: 1 }, losses: {} });

@@ -2,7 +2,7 @@
 // Panelden düzenlenir ve localStorage'da tutulur; tüm sekmeler aynı tabloyu kullanır. Her seviyeye tam olarak o satırdaki
 // askerler gider. Kayıplar bot tarafından doldurulur: bir seviyeye saldırı yapılıp askerler dönerken kaç tanesinin
 // öldüğü oyundan ölçülür ve o seviyenin satırına yazılır (bkz. IB.recordLoss).
-// 1-19 eski seviye tablosundan, 20-29 oyunun savaş raporlarından; en fazla 29. seviye (30 ve üstü kapalı).
+// 1-19 eski seviye tablosundan, 20-29 oyunun savaş raporlarından; seviye sınırı yok, istenen kadar seviye eklenir.
 (() => {
   const IB = (window.IkaBot = window.IkaBot || {});
 
@@ -41,9 +41,6 @@
     ['311', 'Hekim'],
   ];
   IB.UNIT_NAMES = Object.fromEntries(IB.LAND_UNITS);
-
-  // Tabloya eklenebilecek en yüksek seviye (kullanıcı isteği: 30 ve üstü şimdilik kapalı).
-  IB.MAX_LEVEL = 29;
 
   // Köyde yağmalanabilecek kaynak (altın hariç), seviye 1-39 (Ikariam wiki, Barbarian Kings). Erken gönderimde köy henüz
   // kurulmadığı için kaynağı oyunda görünmez; ganimet gemisi bu tablodan otomatik hesaplanır (bkz. rotation.js shipPlan).
@@ -112,14 +109,14 @@
     return units;
   };
 
-  // Bozuk/eksik satırlar temizlenir; aynı seviyeden ikincisi ve izin verilen aralık dışı atılır. Kayıp sadece satırda
+  // Bozuk/eksik satırlar temizlenir; aynı seviyeden ikincisi atılır (seviye sınırı yok, kullanıcı isteği). Kayıp sadece satırda
   // olan birimler için tutulur. Sonuç seviyeye göre sıralıdır.
   function normalize(rows) {
     const seen = new Set();
     const out = [];
     for (const r of Array.isArray(rows) ? rows : []) {
       const level = int(r && r.level);
-      if (!level || level > IB.MAX_LEVEL || seen.has(level)) continue;
+      if (!level || seen.has(level)) continue;
       seen.add(level);
       const units = cleanUnits(r.units);
       const losses = {};
@@ -226,12 +223,15 @@
     emitTable();
   };
 
-  // Rotasyonun kullanabileceği en yüksek seviye: 1'den başlayıp arada boşluk olmadan askeri tanımlı son seviye.
-  IB.maxTableLevel = () => {
-    const levels = new Set(IB.getTable().filter((r) => Object.keys(r.units).length).map((r) => r.level));
-    let n = 0;
-    while (levels.has(n + 1)) n++;
-    return n;
+  // Tablodaki askeri tanımlı en yüksek seviye (hiç yoksa 0). Rotasyon sadece tabloda askeri tanımlı seviyelere saldırır
+  // (kullanıcı isteği); arada eksik seviye varsa köy o seviyedeyken bekler (bkz. IB.missingLevels, rotation.js).
+  IB.maxTableLevel = () => IB.getTable().reduce((m, r) => (Object.keys(r.units).length ? Math.max(m, r.level) : m), 0);
+  // 1..son seviye arasında tabloda olmayan (ya da askersiz) seviyeler.
+  IB.missingLevels = () => {
+    const max = IB.maxTableLevel();
+    const out = [];
+    for (let L = 1; L <= max; L++) if (!IB.planForLevel(L)) out.push(L);
+    return out;
   };
 
   // expectedLosses: { birim: sayı } — o seviyede ölmesi beklenen askerler (asker havuzu bunları fazladan basar).

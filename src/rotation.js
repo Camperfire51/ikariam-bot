@@ -22,6 +22,8 @@
   const AHEAD_ROUNDS = 3; // asker havuzu: sıradaki saldırı dahil bu kadar turun askeri, tur başına bir kışla emriyle basılır
   const QUEUE_MAX = 3; // kışla kuyruğu en fazla 3 emir alır
   const MAX_PORTS = 2; // bir şehirde en fazla 2 ticaret limanı olur
+  // Köy ayaktayken (acele yok) gemi yetmezse, bu süre içinde dönecek kendi gemilerimiz beklenir (kullanıcı isteği).
+  const SHIP_WAIT_MAX = 30 * 60;
   const FOLLOW_MARGIN = 180; // köydeki kaynağa giden seferler köy yeniden kurulmadan en az bu kadar önce varmalı
   // Şahmerdan taktiği (bkz. followUp): sayılar SABİT, ayar değil, değiştirilmez (kullanıcı isteği):
   // 1 şahmerdan köye gider (köyün toparlanma süresini uzatır) ve geri döner; 30 hoplit + 12 havan topu kalan malı alır.
@@ -610,8 +612,10 @@
         return sendAt - now;
       }
 
-      // Gemi yetmiyorsa beklenmez: boştaki gemilerin hepsiyle gidilir, köyde kalan kaynağı şahmerdan taktiği alır
-      // (bkz. followUp). Sadece askerleri taşıyacak kadar gemi yoksa gemiler dönene kadar beklenir (bot durmaz).
+      // Gemi yetmiyorsa: köy ayaktaysa (acele yok) en fazla 30 dk içinde dönecek kendi gemilerimiz beklenir, sonra
+      // boştaki gemilerin hepsiyle gidilir; köyde kalan kaynağı şahmerdan taktiği alır (bkz. followUp). Erken gönderimde
+      // (köy yıkık, varış zamanı önemli) beklenmez. Sadece askerleri taşıyacak kadar gemi yoksa gemiler dönene kadar
+      // beklenir (bot durmaz).
       if (free < troopShips) {
         const returning = snap.movements.filter((m) => m.isOwnArmyOrFleet).map((m) => Number(m.eventTime));
         const next = returning.length ? Math.min(...returning) : now + 300;
@@ -619,9 +623,36 @@
         return next - now + 5;
       }
       delete st.notified.fewShips; // eski sürümden kalan alan
+      const short = free < ships.need;
+      if (short && !destroyed) {
+        if (!st.shipWait || st.shipWait.level !== level) st.shipWait = { level, since: now };
+        const until = st.shipWait.since + SHIP_WAIT_MAX;
+        // Dönüş yolundaki kendi filolarımız (saldırı, taşıma…) bekleme süresi içinde limana varacaksa beklenir.
+        const back = snap.movements.filter(
+          (m) =>
+            m.isOwnArmyOrFleet && m.event && m.event.isFleetReturning && m.fleet &&
+            Number(m.eventTime) > now && Number(m.eventTime) <= until && IB.parseGameInt(m.fleet.amount) > 0
+        );
+        const coming = back.reduce((n, m) => n + IB.parseGameInt(m.fleet.amount), 0);
+        if (coming > 0) {
+          if (!st.shipWait.logged) {
+            st.shipWait.logged = true;
+            this.log(
+              `Seviye ${level}: gemi yetmiyor (${ships.need} gerekli, ${free} boşta); dönmekte olan ${coming} gemi bekleniyor ` +
+                `(en geç ${fmtTime(until)}), sonra boştaki gemilerin hepsiyle gidilecek.`
+            );
+          }
+          this.save();
+          const next = Math.min(...back.map((m) => Number(m.eventTime)));
+          this.setStatus(
+            `Seviye ${level}: gemi yetmiyor (${ships.need} gerekli, ${free} boşta); dönmekte olan ${coming} gemi bekleniyor, ` +
+              `ilki ${fmtTime(next)} limanda. En geç ${fmtTime(until)} gönderilecek.`
+          );
+          return Math.max(5, next - now + 10);
+        }
+      }
       const total = Math.min(ships.need, free);
       const lootShips = total - troopShips;
-      const short = free < ships.need;
 
       const sent = { ...plan.units };
       // Yükleme ölçümü için: gönderimden hemen önce limandaki sıranın bitişi ve tahmin edilen yükleme.
@@ -637,6 +668,7 @@
         `Seviye ${level}: ${IB.describeUnits(sent)}, ${troopShips} taşıma + ${lootShips} ganimet gemisi (${ships.desc})` +
         (short ? `; gemi yetmedi (${ships.need} gerekli, ${free} boşta), kalan kaynak şahmerdan taktiğiyle alınacak` : '') +
         `, yolculuk ${fmtDur(form.journeyTime || 0)}`;
+      delete st.shipWait;
       st.lastAttack = {
         level,
         sentAt: now,

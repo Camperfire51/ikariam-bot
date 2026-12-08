@@ -63,6 +63,8 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   (`ikabot.barbar.table.v1`) ya da varsayılan: buhar devi + 10. seviyeden itibaren 12 havan topu. Seviye sınırı yok (kullanıcı isteği, `IB.MAX_LEVEL` kaldırıldı); saldırı sadece tabloda askeri tanımlı seviyeye gider,
   köy tabloda olmayan seviyedeyse bekler (`waitingTable`, tablo değişince `IB.onTableChange` ile hemen tekrar bakılır;
   `IB.missingLevels` aradaki eksikler). `IB.villageLoot` 39. seviyeye kadar, üstü 0.
+  Köy ayaktayken gemi yetmezse dönüş yolundaki kendi filolarından en fazla 30 dk (`SHIP_WAIT_MAX`, `st.shipWait`) içinde
+  dönecekler beklenir (kullanıcı isteği); erken gönderimde beklenmez.
   Mancınık oyunda artık kullanılmıyor (havan topu); listede kalsın, silme. Ganimet gemisi elle girilmez: erken gönderimde
   köy kaynağı gömülü wiki tablosundan (`IB.villageLoot`) alınır. Kayıp birim başına (`losses: {birim: sayı}`).
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in

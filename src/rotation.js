@@ -542,7 +542,7 @@
       let timing = null;
       if (destroyed) {
         if (!bv.cooldownEnd) {
-          this.setStatus('Toparlanma süresi okunamadı; tekrar denenecek.');
+          this.setStatus('Köyün toparlanma sayacı yok (süresi geçti ya da okunamadı); köyün kurulması bekleniyor, ara ara bakılıyor.');
           return 120;
         }
         timing = await this.sendTiming(snap, weight, bv.cooldownEnd);
@@ -695,13 +695,15 @@
     async followUp(snap, bv, nextLevel, limit) {
       const { cfg, st } = this;
       const key = `${bv.level}:${bv.cooldownEnd}`;
-      if (!bv.cooldownEnd) return null;
       // Taktik başka bir köy seviyesine aitse (köy yeniden kuruldu) kaydı bırak.
       if (st.tactic && st.tactic.level !== bv.level) {
         st.tactic = null;
         this.save();
       }
+      // Şahmerdan gittiyse köy "buga girer": toparlanma süresi geçse de (sayaç kaybolur) köy kurulmaz. Bu yüzden
+      // taktik sürerken sayaca bakılmaz; köyde mal kaldıkça tur gönderilir (kullanıcı isteği).
       if (st.tactic) return this.tacticRound(snap, bv, nextLevel, limit);
+      if (!bv.cooldownEnd) return null;
       if (st.followUpGaveUp === key) return null;
       return this.startTactic(snap, bv, G.portQueue(snap.movements, cfg.originId, IB.now()));
     }
@@ -716,22 +718,6 @@
         this.log(`Seviye ${bv.level} köyünde ${bv.resourceTotal} kaynak kaldı; ${msg}`, 'warn');
       }
       return null;
-    }
-
-    // Sefer, start anında limandan çıkarsa: köy yeniden kurulmadan (pay bırakarak) varır ve arkasından saldırı
-    // gidecekse o saldırının gönderiminden önce döner mi?
-    tripFits(start, journey, cooldownEnd, mainSendAt) {
-      const arrive = start + journey;
-      if (arrive > cooldownEnd - FOLLOW_MARGIN) return false;
-      return mainSendAt === null || arrive + journey + FOLLOW_MARGIN <= mainSendAt;
-    }
-
-    // Köy bu toparlanmadan sonra kurulunca gidecek ana saldırının gönderim anı (tablonun son seviyesi aşıldıysa null).
-    async mainSendAt(snap, bv, nextLevel, limit) {
-      if (nextLevel > limit) return null;
-      const plan = this.plan(nextLevel);
-      if (!plan) return null;
-      return bv.cooldownEnd - (await this.sendTiming(snap, await this.unitsWeight(plan.units), bv.cooldownEnd)).lead;
     }
 
     missingAtHome(home, units) {
@@ -852,33 +838,22 @@
         t.stage = 'plunder';
         this.save();
       }
-      if (t.gaveUp) return null;
-      // Taktik canlıda yeni: şahmerdanın toparlanma süresini gerçekten uzatıp uzatmadığı günlüğe bir kez yazılır.
+      // Şahmerdandan sonra köy buga girer: toparlanma süresi dolsa da köy kurulmaz (oyunda görüldü, 2026-12-08: sayaç
+      // değişmedi, süresi geçince kayboldu, köy yıkık kaldı). Bu yüzden tekrar turları sayaca göre iptal edilmez:
+      // köyde mal kaldıkça, bir önceki tur dönünce yenisi gönderilir (kullanıcı isteği: ne kadar tur gerekiyorsa).
       if (!t.cdLogged) {
         t.cdLogged = true;
         this.save();
-        const diff = bv.cooldownEnd - t.cdBefore;
         this.log(
-          `Şahmerdan sonrası köyün toparlanma bitişi: önce ${fmtTime(t.cdBefore)}, şimdi ${fmtTime(bv.cooldownEnd)}` +
-            (diff > 0 ? ` (${fmtDur(diff)} uzadı).` : ' (uzamamış görünüyor!).'),
-          diff > 0 ? 'info' : 'warn'
+          `Şahmerdan sonrası köyün toparlanma sayacı: önce ${fmtTime(t.cdBefore)}, şimdi ${bv.cooldownEnd ? fmtTime(bv.cooldownEnd) : 'yok (süresi geçti)'}. ` +
+            'Köy buga girdiği için sayaca bakılmıyor; köyde mal kaldıkça tur gönderilecek.'
         );
       }
-      const now = IB.now();
-      const queue = G.portQueue(snap.movements, cfg.originId, now);
-      const loading = (await this.loadingFor(await this.unitsWeight(TACTIC_UNITS))).sec;
-      const mainSendAt = await this.mainSendAt(snap, bv, nextLevel, limit);
-      const fits = (journey) => this.tripFits(now + queue.wait + loading, journey, bv.cooldownEnd, mainSendAt);
-      const giveUp = () => {
-        t.gaveUp = true;
+      if (t.gaveUp) {
+        delete t.gaveUp; // eski sürüm sayaç yüzünden vazgeçmişti
         this.save();
-        return this.followSkip(
-          bv,
-          `şahmerdan taktiğinin tekrar turu (${IB.describeUnits(TACTIC_UNITS)}) köy yeniden kurulmadan varamaz${mainSendAt !== null ? ' ya da sıradaki saldırıdan önce dönemez' : ''}; alınmayacak.`
-        );
-      };
-      if (!fits(this.journeyGuess())) return giveUp();
-      return this.sendTacticPlunder(snap, bv, (journey) => fits(journey) || giveUp());
+      }
+      return this.sendTacticPlunder(snap, bv, null);
     }
 
     // Ana saldırının askerleri dönüş yolundaysa (savaş olmuş, hareket listesi sağ kalanları gösterir) kaybı ölç, sakla ve

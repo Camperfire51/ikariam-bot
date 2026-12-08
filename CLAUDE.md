@@ -75,8 +75,9 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   kaldırıldı): önce savaş olur, dönüş yolunda ölçülür (`measureTacticLoss`, `ikabot.barbar.tacticLoss.v1`) ve tam ölen kadar
   hemen basılır (`trainTacticReplacement(lost)`, tur başına bir kez). Asker havuzu yoldaki taktik askerinin hepsini dönecek sayar. `isFleetReturning` ile dönüş
   tespiti canlıda doğrulanmadı; günlükte "taktik N. tur kaybı" satırı çıkmıyorsa Günlük dökümünü iste.
-  Doğrulanmamış: yalnız şahmerdanla yağma gönderilebiliyor mu, toparlanma bitişi gerçekten uzuyor mu (ilk tekrar turunda
-  günlüğe "önce/şimdi" yazılır). Sorun çıkarsa Günlük dökümünü iste.
+  Canlıda görüldü (2026-12-08): şahmerdandan sonra toparlanma sayacı uzamıyor, süresi geçince kayboluyor ama köy kurulmuyor
+  ("bug"). Bu yüzden `tacticRound` sayaca/sıradaki saldırıya bakmadan, köyde mal kaldıkça tur gönderir (kullanıcı isteği; eski
+  `tripFits`/`gaveUp` kaldırıldı). Sorun çıkarsa Günlük dökümünü iste.
 - **Sömürgede liman kurma canlıda henüz doğrulanmadı** (`buildPorts` in `src/rotation.js`, `G.buildingGround`/
   `G.constructBuilding` in `src/game.js`). Yükseltme inşaat botuyla aynı istek (`G.upgradeBuilding`). Yeni liman:
   view=buildingGround ekranında `function=build` içeren bağlantı aranır, `<li>` sınıfında `port` olanın parametreleri

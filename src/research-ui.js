@@ -253,6 +253,6 @@
     status: R.status,
     current: R.current ? cityLabel(R.current) : null,
     items: R.cityIds().map((id) => ({ label: cityLabel(id), status: R.cityStatus[id], nextAt: R.nextAt[id] })),
-  }));
+  }), 'arastirma');
   render();
 })();

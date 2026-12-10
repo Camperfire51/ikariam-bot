@@ -211,6 +211,6 @@
     status: T.status,
     current: T.current ? routeLabel(T.current) : null,
     items: T.routes.map((r) => ({ label: T.label(r), status: T.routeStatus[r.id], nextAt: T.nextAt[r.id] })),
-  }));
+  }), 'ticaret');
   render();
 })();

@@ -239,6 +239,24 @@
   window.addEventListener('storage', (e) => {
     if (e.key && e.key.startsWith(PAUSE_PREFIX)) pauseChanged(e.key.slice(PAUSE_PREFIX.length));
   });
+  // ---------- Şimdi kontrol et ----------
+  // Panelin 🔄 düğmesi: bot planladığı bekleme süresini (ör. "4 saat sonra bakacağım") beklemeden hemen oyundan taze
+  // okuyup kontrol eder. Her bot kendi anlamını verir (IB.onRefresh); bir şeyin zamanını öne çekmez, sadece bakar.
+  // İstek bütün sekmelere iletilir: bot başka sekmede çalışıyorsa orada uygulanır.
+  const REFRESH_PREFIX = 'ikabot.refresh.';
+  const refreshListeners = new Set();
+  IB.onRefresh = (fn) => refreshListeners.add(fn);
+  const refreshed = (bot) => refreshListeners.forEach((fn) => { try { fn(bot); } catch (e) { console.error(e); } });
+  IB.refreshNow = (bot) => {
+    try {
+      localStorage.setItem(REFRESH_PREFIX + bot, String(Date.now()));
+    } catch (e) {}
+    refreshed(bot);
+  };
+  window.addEventListener('storage', (e) => {
+    if (e.key && e.key.startsWith(REFRESH_PREFIX) && e.newValue) refreshed(e.key.slice(REFRESH_PREFIX.length));
+  });
+
   // Duraklatılmış botun isteği gönderilmez; yarıda kalan iş devam ettirilince oyundan taze okunarak yeniden yapılır.
   // bot verilmeyen istekler (panelin şehir/bina listesini okuması gibi) hiç durdurulmaz.
   const pauseGate = (bot) => {

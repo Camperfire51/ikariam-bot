@@ -306,6 +306,16 @@
 
   Q.load();
   IB.onPauseChange((bot) => { if (bot === 'insaat') Q.wake(); });
+  // 🔄 Şimdi (bkz. IB.refreshNow): bütün şehirler planlanan bekleme süresi beklenmeden oyundan taze okunur. Bir işin
+  // zamanı öne çekilmez; oyunda süresi dolmamış iş yine beklenir, sadece hemen bakılır.
+  IB.onRefresh((bot) => {
+    if (bot !== 'insaat' || Q.passive || !Q._looping || IB.isPaused('insaat')) return;
+    const ids = Q.cityIds();
+    if (!ids.length) return;
+    for (const id of ids) Q.nextAt[id] = 0;
+    log('Şimdi kontrol et istendi: bütün şehirler beklemeden oyundan okunuyor.');
+    Q.wake();
+  });
   window.addEventListener('beforeunload', () => lock.release());
   window.addEventListener('storage', (e) => {
     if (e.key === KEY && (Q.passive || !Q._looping)) Q.load();

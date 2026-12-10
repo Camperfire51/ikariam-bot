@@ -142,6 +142,6 @@
     status: D.status,
     current: D.current ? cityLabel(D.current) : null,
     items: D.cities.map((c) => ({ label: c.cityName, status: D.cityStatus[c.cityId], nextAt: D.nextAt[c.cityId] })),
-  }));
+  }), 'deney');
   render();
 })();

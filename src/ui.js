@@ -439,6 +439,6 @@
       current: cur,
       items: M.rotations.filter((r) => r.running).map((r) => ({ label: r.label, status: r.st.status, nextAt: r.st.nextAt })),
     };
-  });
+  }, 'barbar');
   render();
 })();

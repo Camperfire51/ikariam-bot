@@ -50,6 +50,7 @@
     <div class="bar" id="bar" title="Bütün bot panellerini gizle / göster (botlar çalışmaya devam eder)">
       <b>Ikariam Bot</b><span class="bots" id="bots"></span>
       <label class="all" id="allLbl" title="Kapatınca bütün botlar duraklar. Açınca sadece bu düğmenin duraklattığı botlar devam eder; zaten kapalı olan bot kapalı kalır. Hiçbir kayıt silinmez."><input type="checkbox" id="all"> <span id="allTxt">Tümü açık</span></label>
+      <button id="refresh" title="Açık olan bütün botlar planladıkları bekleme süresini beklemeden şimdi oyundan okuyup kontrol eder (her paneldeki 🔄 Şimdi düğmesinin hepsi birden). Kapalı botlara dokunulmaz.">🔄 Şimdi</button>
       <button id="copy" title="Bütün botların günlüklerini, durumlarını ve ayarlarını tek metin olarak panoya kopyalar (sorun bildirmek için). Oturum anahtarı eklenmez.">📋 Günlük</button>
       <span class="arrow" id="arrow"></span>
     </div>`;
@@ -202,6 +203,13 @@
     }
   }
 
+  // Bütün açık botlara "şimdi kontrol et" (bkz. IB.refreshNow).
+  $('refresh').addEventListener('click', (e) => {
+    e.stopPropagation(); // çubuğa tıklamak panelleri gizler/gösterir
+    for (const bot of IB.BOTS) if (!IB.isPaused(bot)) IB.refreshNow(bot);
+    $('refresh').textContent = '✓ İstendi';
+    setTimeout(() => { $('refresh').textContent = '🔄 Şimdi'; }, 1500);
+  });
   $('copy').addEventListener('click', async (e) => {
     e.stopPropagation(); // çubuğa tıklama sayılmasın (panelleri gizleyip göstermesin)
     const b = $('copy');

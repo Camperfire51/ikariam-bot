@@ -355,6 +355,16 @@
 
   D.load();
   IB.onPauseChange((bot) => { if (bot === 'deney') D.wake(); });
+  // 🔄 Şimdi (bkz. IB.refreshNow): bütün şehirler planlanan bekleme süresi beklenmeden oyundan taze okunur. Bir işin
+  // zamanı öne çekilmez; oyunda süresi dolmamış iş yine beklenir, sadece hemen bakılır.
+  IB.onRefresh((bot) => {
+    if (bot !== 'deney' || D.passive || !D._looping || IB.isPaused('deney')) return;
+    const ids = D.cities.map((c) => c.cityId);
+    if (!ids.length) return;
+    for (const id of ids) D.nextAt[id] = 0;
+    log('Şimdi kontrol et istendi: bütün şehirler beklemeden oyundan okunuyor.');
+    D.wake();
+  });
   window.addEventListener('beforeunload', () => lock.release());
   window.addEventListener('storage', (e) => {
     if (e.key === KEY && (D.passive || !D._looping)) D.load();

@@ -215,6 +215,6 @@
     status: Q.status,
     current: Q.current ? cityLabel(Q.current) : null,
     items: Q.cityIds().map((id) => ({ label: cityLabel(id), status: Q.cityStatus[id], nextAt: Q.nextAt[id] })),
-  }));
+  }), 'insaat');
   render();
 })();

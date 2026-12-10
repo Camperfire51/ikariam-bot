@@ -1763,6 +1763,18 @@
   IB.onPauseChange((bot) => {
     if (bot === 'barbar' && Manager._wake) Manager._wake();
   });
+  // 🔄 Şimdi (bkz. IB.refreshNow): çalışan rotasyonlar ve asker havuzu planlanan bekleme beklenmeden oyundan taze
+  // okunur. Zamanlı adımlar öne çekilmez (ör. şahmerdandan 60-90 sn sonraki sefer, köyün kurulması); onlar kendi
+  // saatlerini kayıttan bilir, bot sadece hemen bakar ve kalan süreyi yeniden hesaplar.
+  IB.onRefresh((bot) => {
+    if (bot !== 'barbar' || Manager.passive || !Manager._looping || IB.isPaused('barbar')) return;
+    if (!Manager.rotations.some((r) => r.running)) return;
+    for (const r of Manager.rotations) if (r.running) r.st.nextAt = 0;
+    Manager._stockAt = {};
+    IB.log('Şimdi kontrol et istendi: çalışan rotasyonlar ve asker havuzu beklemeden oyundan okunuyor.');
+    Manager.save();
+    Manager.wake();
+  });
   window.addEventListener('beforeunload', () => lock.release());
   // Başka sekme kayda yazdıysa ve bu sekme çalışan sekme değilse, güncel durumu göster.
   window.addEventListener('storage', (e) => {

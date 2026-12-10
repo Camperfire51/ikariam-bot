@@ -415,6 +415,27 @@
 
   T.load();
   IB.onPauseChange((bot) => { if (bot === 'ticaret') T.wake(); });
+  // 🔄 Şimdi (bkz. IB.refreshNow): rotanın saati öne çekilmez (saati gelmemiş rota yine saatinde gider). Sadece
+  // saati gelmiş ama gönderilemediği için tekrar denemeyi bekleyen ya da hata yüzünden bekleyen rotalar hemen denenir.
+  IB.onRefresh((bot) => {
+    if (bot !== 'ticaret' || T.passive || !T._looping || IB.isPaused('ticaret') || !T.routes.length) return;
+    const now = Date.now();
+    let n = 0;
+    for (const r of T.routes) {
+      const s = T.S(r.id);
+      if (T._errUntil[r.id] > now) {
+        delete T._errUntil[r.id];
+        n++;
+      }
+      if (s.tryOcc && s.nextTry > now) {
+        s.nextTry = now;
+        n++;
+      }
+    }
+    T.save();
+    log(n ? 'Şimdi kontrol et istendi: bekleyen rotalar hemen deneniyor.' : 'Şimdi kontrol et istendi: bekleyen rota yok; rotalar saatlerinde gönderilir.');
+    T.wake();
+  });
   window.addEventListener('beforeunload', () => lock.release());
   window.addEventListener('storage', (e) => {
     if (e.key === KEY && (T.passive || !T._looping)) T.load();

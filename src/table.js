@@ -1,4 +1,5 @@
-// Barbar köyü asker tablosu: her seviye için ayrı satır (seviye, gidecek askerler, birim başına beklenen kayıp).
+// Barbar köyü asker tablosu: her seviye için ayrı satır (seviye, gidecek askerler, birim başına beklenen kayıp:
+// örssüz "losses" ve örslü "lossesForge" ayrı). Ayrıca her ana saldırının süreleri (örs planı için, bkz. IB.forgePlan).
 // Panelden düzenlenir ve localStorage'da tutulur; tüm sekmeler aynı tabloyu kullanır. Her seviyeye tam olarak o satırdaki
 // askerler gider. Kayıplar bot tarafından doldurulur: bir seviyeye saldırı yapılıp askerler dönerken kaç tanesinin
 // öldüğü oyundan ölçülür ve o seviyenin satırına yazılır (bkz. IB.recordLoss).
@@ -85,6 +86,8 @@
     [28, 400, 60, 70, 24, 24, 16, 6],
     [29, 500, 60, 140, 24, 30, 30, 0],
   ];
+  // Savaş raporundan gelen seviyeler: kaybı (0 da olsa) biliniyor, örssüz (kullanıcının elle yaptığı saldırılar).
+  IB.REPORT_LEVELS = new Set(REPORT_ROWS.map((r) => r[0]));
   const reportRows = () =>
     REPORT_ROWS.map(([level, sg, sw, ca, mo, doc, cook, lost]) => ({
       level,
@@ -119,9 +122,12 @@
       if (!level || seen.has(level)) continue;
       seen.add(level);
       const units = cleanUnits(r.units);
-      const losses = {};
-      for (const [id, n] of Object.entries(cleanUnits(r.losses))) if (units[id]) losses[id] = Math.min(n, units[id]);
-      out.push({ level, units, losses });
+      const only = (l) => {
+        const o = {};
+        for (const [id, n] of Object.entries(cleanUnits(l))) if (units[id]) o[id] = Math.min(n, units[id]);
+        return o;
+      };
+      out.push({ level, units, losses: only(r.losses), lossesForge: only(r.lossesForge) });
     }
     return out.sort((a, b) => a.level - b.level);
   }
@@ -199,7 +205,7 @@
       const raw = localStorage.getItem(KEY);
       if (raw) return normalize(JSON.parse(raw));
     } catch (e) {}
-    return IB.defaultTable();
+    return normalize(IB.defaultTable());
   };
 
   const LOSS_KEY = 'ikabot.barbar.losses.v1';
@@ -236,18 +242,26 @@
 
   // expectedLosses: { birim: sayı } — o seviyede ölmesi beklenen askerler (asker havuzu bunları fazladan basar).
   // expectedLoot: köyün o seviyede yağmalanabilir kaynağı (wiki tablosu; erken gönderimde ganimet gemisi bundan hesaplanır).
-  IB.planForLevel = (level) => {
+  // forge: örs (Hephaistos mucizesi) etkinken: o seviyenin örslü kaybı kullanılır (hiç ölçülmediyse örssüz kayıp).
+  // Örs yokken örssüz kayıp (hiç ölçülmediyse örslü). Kayıplar iki ayrı sütunda tutulur (losses / lossesForge).
+  IB.planForLevel = (level, forge = false) => {
     const row = IB.getTable().find((r) => r.level === level);
     if (!row || !Object.keys(row.units).length) return null;
-    return { level, units: { ...row.units }, expectedLosses: { ...row.losses }, expectedLoot: IB.villageLoot(level) };
+    const [first, second] = forge ? [row.lossesForge, row.losses] : [row.losses, row.lossesForge];
+    const losses = IB.measuredLosses(level, forge) || Object.keys(first).length ? first : second; // (ölçüm || dolu) ? first : second
+    return { level, units: { ...row.units }, expectedLosses: { ...losses }, expectedLoot: IB.villageLoot(level) };
   };
 
   // ---------- Ölçülen kayıplar ----------
   // Her ana saldırının askerleri dönerken (savaştan sonra) sağ kalanlar oyundan okunur, ölenler burada saklanır
   // (bkz. rotation.js measureMainLoss). O seviyenin satırındaki "kayıp" otomatik doldurulur: bot o seviyeye her
   // saldırdığında ölçülen kayıp doğrudan o seviyenin kaybı olur (kullanıcı isteği: ortalama/en büyük yok, son ölçüm).
-  // Hiç ölçülmemiş birimin (sonradan eklenen) elle girilmiş değeri korunur.
-  const LOSS_KEEP = 100;
+  // Kayıp elle girilmez (kullanıcı isteği). Örslü (Hephaistos mucizesi etkin) ve örssüz savaşlar ayrı ayrı yazılır
+  // (forge: true/false; bu özellikten önceki bütün kayıtlar örssüzdür, alanı yoktur). Örs savaşın ortasında başlayıp
+  // bittiyse ölçüm geçersizdir, hiçbir yere yazılmaz (bkz. rotation.js forgeVerdict).
+  // Hiç ölçülmemiş birimin (sonradan eklenen) eski değeri korunur.
+  const LOSS_KEEP = 200;
+  const isForgeSample = (x) => x.forge === true;
   IB.getLossLog = () => {
     try {
       const v = JSON.parse(localStorage.getItem(LOSS_KEY) || '[]');
@@ -259,8 +273,8 @@
 
   // Seviyenin ölçülmüş kaybı (son ölçüm): { losses: { birim: sayı }, count: o seviyenin ölçüm sayısı, at } ya da
   // hiç ölçüm yoksa null.
-  IB.measuredLosses = (level) => {
-    const samples = IB.getLossLog().filter((x) => x && Number(x.level) === level);
+  IB.measuredLosses = (level, forge = false) => {
+    const samples = IB.getLossLog().filter((x) => x && Number(x.level) === level && isForgeSample(x) === !!forge);
     const s = samples[samples.length - 1];
     if (!s) return null;
     const losses = {};
@@ -269,30 +283,124 @@
   };
 
   // Ölçümü tablonun o seviyesine yazar. Dönüş: { level, before, after, count } ya da seviye tabloda yoksa null.
-  IB.applyMeasuredLosses = (level) => {
-    const m = IB.measuredLosses(level);
+  IB.applyMeasuredLosses = (level, forge = false) => {
+    const m = IB.measuredLosses(level, forge);
     const rows = IB.getTable();
     const row = rows.find((r) => r.level === level);
     if (!m || !row) return null;
-    const before = { ...row.losses };
+    const field = forge ? 'lossesForge' : 'losses';
+    const before = { ...row[field] };
     const after = {};
     for (const [id, n] of Object.entries(row.units)) {
       const v = id in m.losses ? Math.min(m.losses[id], n) : before[id] || 0;
       if (v > 0) after[id] = v;
     }
-    row.losses = after;
+    row[field] = after;
     IB.saveTable(rows);
-    return { level, before, after, count: m.count };
+    return { level, before, after, count: m.count, forge: !!forge };
   };
 
-  // Bir saldırının ölçülen kaybını saklar ve tablonun o seviyesini günceller.
-  IB.recordLoss = ({ level, sent, lost }) => {
+  // Bir saldırının ölçülen kaybını saklar ve tablonun o seviyesini (örslü ya da örssüz sütun) günceller.
+  IB.recordLoss = ({ level, sent, lost, forge }) => {
     const list = IB.getLossLog();
-    list.push({ at: Date.now(), level, sent: cleanUnits(sent), lost: cleanUnits(lost) });
+    list.push({ at: Date.now(), level, sent: cleanUnits(sent), lost: cleanUnits(lost), forge: !!forge });
     try {
       localStorage.setItem(LOSS_KEY, JSON.stringify(list.slice(-LOSS_KEEP)));
     } catch (e) {}
-    return IB.applyMeasuredLosses(level);
+    return IB.applyMeasuredLosses(level, forge);
+  };
+
+  // ---------- Saldırı süreleri (örs planı için veri) ----------
+  // Her ana saldırı için zaman çizelgesi saklanır (bkz. rotation.js): gönderim, limanda yükleme, yolculuk, varış,
+  // savaşın bitişi (askerler dönüş yoluna çıktığı an), eve dönüş, köyün yeniden kurulacağı an ve bir sonraki seviyenin
+  // varışı. Bir seviyenin "tur süresi" = o seviyenin varışından aynı rotasyonda bir sonraki seviyenin varışına kadar
+  // geçen süre (savaş, dönüş, köyün toparlanması, şahmerdan taktiği, bekleme hepsi içinde). Örs planı bununla hesaplanır
+  // (bkz. IB.forgePlan). Şimdilik sadece veri toplanır, örs basılmaz (kullanıcı isteği).
+  const TIME_KEY = 'ikabot.barbar.times.v1';
+  const TIME_KEEP = 300;
+  const CYCLE_MAX = 3 * 86400; // bundan uzun ara (rotasyon durmuş, sömürge yeniden kurulmuş) tur süresi sayılmaz
+  IB.getTimeLog = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(TIME_KEY) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const saveTimes = (list) => {
+    try {
+      localStorage.setItem(TIME_KEY, JSON.stringify(list.slice(-TIME_KEEP)));
+    } catch (e) {}
+  };
+
+  // Yeni ana saldırı (gönderim anında). rec: { rot, level, sentAt, loadSec, journey, arriveAt, forgeAtSend }.
+  // Aynı rotasyonun bir önceki seviyesinin kaydına bu varış "sonraki varış" olarak yazılır (tur süresi). Döner: kayıt id'si.
+  IB.recordAttackTime = (rec) => {
+    const list = IB.getTimeLog();
+    const id = `${rec.rot}:${rec.sentAt}`;
+    const prev = [...list].reverse().find((x) => x.rot === rec.rot);
+    if (prev && prev.level === rec.level - 1 && prev.arriveAt && rec.arriveAt) {
+      const cycle = rec.arriveAt - prev.arriveAt;
+      if (cycle > 0 && cycle < CYCLE_MAX) Object.assign(prev, { nextArriveAt: rec.arriveAt, cycleSec: Math.round(cycle) });
+    }
+    list.push({ id, ...rec });
+    saveTimes(list);
+    return id;
+  };
+  IB.patchAttackTime = (id, patch) => {
+    const list = IB.getTimeLog();
+    const x = list.find((r) => r.id === id);
+    if (!x) return;
+    Object.assign(x, patch);
+    saveTimes(list);
+  };
+
+  // Seviyenin ölçülen süreleri (son 3 ölçümün ortalaması, sn): cycle = tur süresi, battle = savaş, load = yükleme,
+  // journey = yolculuk, rebuild = savaşın bitişinden köyün yeniden kurulmasına. Ölçüm yoksa null.
+  IB.levelTimes = (level) => {
+    const xs = IB.getTimeLog().filter((x) => x && x.level === level);
+    if (!xs.length) return null;
+    const avg = (k) => {
+      const v = xs.map((x) => x[k]).filter((n) => Number.isFinite(n) && n > 0).slice(-3);
+      return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+    };
+    return {
+      count: xs.length,
+      cycle: avg('cycleSec'),
+      battle: avg('battleSec'),
+      load: avg('loadSec'),
+      journey: avg('journey'),
+      rebuild: avg('rebuildSec'),
+    };
+  };
+
+  // Örs planı (sadece hesap): bütün rotasyonu kesintisiz yapmak kaç sürüyor ve elimizdeki örs süresi (tapınaklı örs
+  // şehri başına 1 gün, kullanıcının verdiği değer) tablonun EN SON seviyelerinden geriye doğru kaç seviyeye yetiyor.
+  // Tur süresi ölçülmemiş seviye, ölçülen seviyelerin ortalamasıyla tahmin edilir. Döner: { total, forgeSec, from,
+  // to, measured, levels } ya da hiç ölçüm yoksa { total: null, ... }.
+  IB.FORGE_SEC_PER_CITY = 86400;
+  IB.forgePlan = (forgeCities) => {
+    const to = IB.maxTableLevel();
+    const levels = [];
+    for (let L = 1; L <= to; L++) if (IB.planForLevel(L)) levels.push(L);
+    const cycles = {};
+    for (const L of levels) {
+      const t = IB.levelTimes(L);
+      if (t && t.cycle) cycles[L] = t.cycle;
+    }
+    const known = Object.values(cycles);
+    const forgeSec = (forgeCities || 0) * IB.FORGE_SEC_PER_CITY;
+    if (!known.length) return { total: null, forgeSec, from: null, to, measured: 0, levels: levels.length };
+    const fallback = known.reduce((a, b) => a + b, 0) / known.length;
+    const est = (L) => cycles[L] || fallback;
+    const total = levels.reduce((a, L) => a + est(L), 0);
+    let from = null;
+    let acc = 0;
+    for (let i = levels.length - 1; i >= 0 && acc < forgeSec; i--) {
+      acc += est(levels[i]);
+      from = levels[i];
+    }
+    return { total, forgeSec, from: forgeSec ? from : null, to, measured: known.length, levels: levels.length };
   };
 
   IB.describeUnits = (u) =>

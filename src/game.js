@@ -168,6 +168,10 @@
         x: Number(d.xCoord),
         y: Number(d.yCoord),
         barbarians: d.barbarians || {},
+        // Adanın harikası (mucizesi): oyunun numarası ve adı. Örs = Hephaistos'un Demirhanesi (bkz. G.isForgeIsland).
+        wonder: Number(d.wonder) || 0,
+        wonderName: IB.stripTags(d.wonderName || ''),
+        wonderLevel: Number(d.wonderLevel) || 0,
         cities: (d.cities || []).map((c, i) => ({
           position: i,
           type: c.type,
@@ -177,6 +181,50 @@
           ownerName: c.ownerName,
         })),
       };
+    };
+
+    // Örs (Hephaistos'un Demirhanesi) adası mı: oyunda harika numarası 1; numara farklı gelirse adından tanınır.
+    // Canlıda doğrulanmadı: barbar günlüğündeki "Örs taraması" satırı adaların harika adını/numarasını yazar.
+    G.isForgeIsland = (isl) => isl.wonder === 1 || /heph|hef[ae]?i?st|demirhane|örs|forge|schmiede/i.test(isl.wonderName || '');
+
+    // Tapınak ekranı (view=temple): mucizenin sayaçları. Mucize etkinken etkinliğin bitişi, sonra tekrar basılabileceği
+    // an sayaç olarak gelir (oyunun countdown alanları, unix sn). Hangi sayacın hangisi olduğu alan adından anlaşılır;
+    // anlaşılmazsa (tek, adı bilinmeyen sayaç) active: null döner ve ham alanlar raw'a yazılır.
+    // Döner: { active: true|false|null, until: etkinliğin bitişi | null, ends: bütün sayaç bitişleri, raw }.
+    // Canlıda doğrulanmadı.
+    G.templeState = async (cityId, position) => {
+      const r = await request({ view: 'temple', cityId, position, backgroundView: 'city', currentCityId: cityId, templateView: 'temple' });
+      const t = r.template || {};
+      const now = IB.now();
+      const timers = [];
+      for (const [key, v] of Object.entries(t)) {
+        const cd = v && typeof v === 'object' && v.countdown;
+        if (cd && Number(cd.enddate)) timers.push({ key, end: Number(cd.enddate), text: v.text ? IB.stripTags(String(v.text)) : '' });
+      }
+      const btn = t.js_WonderViewButton || {};
+      const html = IB.stripTags(r.html || '').replace(/\s+/g, ' ').trim();
+      if (!html && !timers.length && !Object.keys(t).length) throw new GameError(`Şehir ${cityId} tapınak ekranı okunamadı.`, 'session');
+      const raw =
+        `sayaçlar: ${timers.map((x) => `${x.key}=${new Date(x.end * 1000).toLocaleString('tr-TR')}`).join(', ') || 'yok'}; ` +
+        `düğme: ${btn.buttonState || '?'}; alanlar: ${Object.keys(t).join(',')}; metin: ${html.slice(0, 400)}`;
+      const ends = timers.map((x) => x.end);
+      const ACTIVE = /activ|aktiv|effect|running|duration|remain/i;
+      const COOL = /cool|reload|recharg|wait|avail|ready|next|reactiv/i;
+      const act = timers.filter((x) => ACTIVE.test(x.key) && !COOL.test(x.key));
+      const future = timers.filter((x) => x.end > now).sort((a, b) => a.end - b.end);
+      let active = null;
+      let until = null;
+      if (act.length) {
+        until = Math.max(...act.map((x) => x.end));
+        active = until > now;
+      } else if (!future.length) active = false; // sayaç yok: mucize etkin değil (basılabilir ya da hiç yok)
+      else if (future.every((x) => COOL.test(x.key))) active = false; // sadece tekrar basma bekleme süresi
+      else if (future.length >= 2) {
+        // İki sayaç: kısa olan etkinliğin bitişi, uzun olan tekrar basılabileceği an.
+        active = true;
+        until = future[0].end;
+      }
+      return { active, until: active ? until : null, ends, raw };
     };
 
     // Barbar köyünün seviyesi, içindeki kaynaklar ve toparlanma bitiş zamanı.

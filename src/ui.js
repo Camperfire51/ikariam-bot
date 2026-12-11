@@ -54,32 +54,74 @@
     .lv-head span, .lv-unit span { font-size:11px; }
     .lv-head button { margin-left:auto; }
     .lv input[type=number] { width:50px; flex:none; }
-    .lv input[data-t="loss"] { width:42px; }
     .lv select { width:auto; flex:1; }
     .lv button { padding:1px 6px; }
+    /* Sekmeler ve örslü/örssüz anahtarı: gövde kaydırılınca üstte kalır. */
+    .sticky { position:sticky; top:-8px; z-index:5; background:#ffffff; margin:-8px -10px 0; padding:8px 10px 6px;
+      border-bottom:1px solid #e6d6b3; display:grid; gap:6px; }
+    .tabs { display:flex; gap:4px; }
+    .tabs button { flex:1; border-color:#d9c49a; }
+    .tabs button.on { font-weight:700; border-color:#6b4c22; border-width:2px; }
+    .forgebar { display:grid; gap:4px; }
+    .switch { display:flex; border-radius:14px; overflow:hidden; border:2px solid #e8892b; }
+    .switch button { flex:1; border:0; border-radius:0; padding:4px 6px; font-weight:600; background:#ffffff; }
+    .switch button[data-mode="plain"] { color:#b85d06; }
+    .switch button[data-mode="forge"] { color:#1f64c4; }
+    .switch.plain button[data-mode="plain"] { background:#e8892b !important; color:#ffffff; }
+    .switch.forge { border-color:#2b7de8; }
+    .switch.forge button[data-mode="forge"] { background:#2b7de8 !important; color:#ffffff; }
+    .fs { font-size:11px; }
+    .fs.on { color:#1f64c4; font-weight:600; }
+    .tbl.plain { border-color:#e8892b; background:#fff8f0; }
+    .tbl.plain .lv { border-color:#f3be8a; background:#fffdf9; }
+    .tbl.plain .lv-head b { color:#b85d06; }
+    .tbl.forge { border-color:#2b7de8; background:#f0f6ff; }
+    .tbl.forge .lv { border-color:#9cc3f5; background:#fafcff; }
+    .tbl.forge .lv-head b { color:#1f64c4; }
+    .tbl .loss { padding:0 6px; border-radius:8px; font-size:11px; white-space:nowrap; color:#ffffff; }
+    .tbl.plain .loss { background:#e8892b; }
+    .tbl.forge .loss { background:#2b7de8; }
+    .tbl .loss.none { background:#d6d6d6; color:#555555; }
+    .tbl .meas { font-size:11px; color:#555555; }
+    .tbl .tm { font-size:11px; color:#555555; white-space:nowrap; }
     ${IB.live.CSS}
   </style>
   <div class="panel collapsed" id="panel">
     <div class="head" id="head"><span class="dot" id="dot"></span><b id="headTitle">Barbar Rotasyonu</b><label class="onoff" id="onoffLbl" title="Bütün barbar botunun ana anahtarı. Açıkken kartında Başlat'a basılmış her rotasyon sürekli çalışır; sorun çıkarsa durmaz, tekrar tekrar dener. Kapatınca sadece barbar botu durur, diğer botlar çalışmaya devam eder. Hiçbir kayıt silinmez, açınca kaldığı yerden devam eder."><input type="checkbox" id="onoff"> Açık</label><span id="toggle">▲</span></div>${IB.live.HTML}
-    <div class="body">
-      <div class="row">
-        <button id="add">+ Rotasyon ekle</button>
-        <button id="notifyBtn">Bildirimlere izin ver</button>
-        <button id="tableBtn">Seviye tablosu ▸</button>
+    <div class="body" id="body">
+      <div class="sticky">
+        <div class="tabs">
+          <button data-tab="rot">Rotasyonlar</button>
+          <button data-tab="tbl">Seviye tablosu</button>
+        </div>
+        <div class="forgebar" id="forgeBar">
+          <div class="switch" id="forgeSwitch" title="Tablodaki kayıpların hangisi gösterilsin: örssüz (turuncu) ya da örslü (mavi, Hephaistos'un Demirhanesi mucizesi etkinken yapılan savaşlar). İkisi ayrı ayrı ölçülür ve saklanır.">
+            <button data-mode="plain">Örssüz kayıplar</button>
+            <button data-mode="forge">⚒ Örslü kayıplar</button>
+          </div>
+          <div class="fs" id="forgeState"></div>
+        </div>
       </div>
       <div class="status" id="passiveNote" style="display:none">Bot başka bir sekmede çalışıyor. Bu sekme sadece durumu gösterir; ayarları çalışan sekmeden yap.</div>
-      <div class="tbl" id="tbl" style="display:none">
-        <div class="tbl-note">Her seviye için ayrı satır: o seviyeye tam olarak satırdaki askerler gider (1-19 eski seviye tablosundan, 20-29 oyunun savaş raporlarından; en fazla 29. seviye). <b>Kayıp</b>: her birimin yanında, o birimden ölmesi beklenen sayı. Bunu bot kendisi doldurur: bir seviyeye saldırı yapılıp askerler dönerken kaç tanesinin öldüğünü oyundan ölçer ve doğrudan o seviyenin kaybı olarak yazar (her saldırıda son ölçüm); asker havuzu ölecekleri buna göre önceden basar. Elle de değiştirebilirsin, sonraki ölçüm üzerine yazar. Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Değişiklikler hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
+      <div class="tbl plain" id="tbl">
+        <div class="tbl-note">Her seviye için ayrı satır: o seviyeye tam olarak satırdaki askerler gider. Seviye sınırı yok, istediğin kadar seviye eklenir. <b>Kayıp</b>: her birimin yanında, o birimden ölmesi beklenen sayı. Elle girilmez: bot bir seviyeye saldırıp askerler dönerken kaç tanesinin öldüğünü oyundan ölçer ve o seviyenin kaybı olarak yazar (her saldırıda son ölçüm). Örslü ve örssüz savaşlar ayrı yazılır (üstteki anahtarla ikisi arasında geçilir); örs savaşın ortasında başladıysa ya da bittiyse ölçüm geçersizdir, hiçbir yere yazılmaz. Gri <b>—</b>: o seviye bu durumda henüz denenmedi. Asker havuzu ölecekleri buna göre önceden basar (örs etkinse örslü kayıp). Gemi sayısı otomatik: askerlerin yükü + köydeki kaynak (köy ayaktaysa oyundan; erken gönderimde köy henüz kurulmadığı için o seviyenin kaynağı hazır tablodan). Boşta o kadar gemi yoksa boştakilerin hepsiyle gidilir. Birim değişiklikleri hemen kaydedilir, çalışan rotasyonlar bir sonraki turda yeni değerleri kullanır.</div>
         <div class="tbl-note"><b>Köyde kalan mal:</b> saldırıdan sonra köyde kaynak kaldıysa askerler dönünce her zaman şahmerdan taktiği uygulanır: önce 1 şahmerdan gider (köyün süresini uzatır, sonra geri döner; yenisi basılmaz), 60-90 sn sonra 30 hoplit + 12 havan topu kalan malın tamamını alacak kadar gemiyle gider; savaştan sonra kaç asker öldüğü oyundan okunur ve tam o kadar basılır. Gemi yetmezse dönünce bu tur tekrarlanır. Sayılar sabittir, değiştirilemez. Şahmerdan bir köy seviyesi için yalnız 1 kez gönderilir.</div>
         <div class="tbl-note" id="tblInfo"></div>
+        <div class="tbl-note" id="tblPlan"></div>
         <div id="tblRows" style="display:grid;gap:5px"></div>
         <div class="row">
           <button id="tblAdd">+ Seviye ekle</button>
           <button class="danger" id="tblReset">Varsayılana dön</button>
         </div>
       </div>
-      <div id="cards" style="display:grid;gap:8px"></div>
-      <div class="log" id="log"></div>
+      <div id="tabRot" style="display:grid;gap:8px">
+        <div class="row">
+          <button id="add">+ Rotasyon ekle</button>
+          <button id="notifyBtn">Bildirimlere izin ver</button>
+        </div>
+        <div id="cards" style="display:grid;gap:8px"></div>
+        <div class="log" id="log"></div>
+      </div>
     </div>
   </div>`;
 
@@ -256,15 +298,50 @@
   const unitOptions = (sel) =>
     IB.LAND_UNITS.map(([id, name]) => `<option value="${id}"${id === sel ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('');
 
-  // losses verilirse her birimin yanında "kayıp" kutusu da olur.
-  const unitsHtml = (units, losses) =>
+  // ---------- Örslü / örssüz görünüm ----------
+  // Tablodaki kayıplar iki ayrı sütunda: örssüz (turuncu, losses) ve örslü (mavi, lossesForge). Anahtar sadece hangisinin
+  // gösterildiğini seçer; bot hangisini kullanacağını örsün o anki durumuna göre kendi seçer.
+  const VIEW_KEY = 'ikabot.barbar.lossView';
+  const TAB_KEY = 'ikabot.barbar.tab';
+  const readPref = (k, def) => {
+    try {
+      return localStorage.getItem(k) || def;
+    } catch (e) {
+      return def;
+    }
+  };
+  const writePref = (k, v) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch (e) {}
+  };
+  let lossView = readPref(VIEW_KEY, 'plain') === 'forge' ? 'forge' : 'plain';
+  let tab = readPref(TAB_KEY, 'rot') === 'tbl' ? 'tbl' : 'rot';
+  const isForgeView = () => lossView === 'forge';
+
+  // Gün/saat/dakika (örs planı için uzun süreler).
+  const fmtLong = (sec) => {
+    sec = Math.max(0, Math.round(sec || 0));
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    return (d ? d + 'g ' : '') + (d || h ? h + 'sa ' : '') + m + 'dk';
+  };
+
+  // Birim satırları: sayı düzenlenebilir, kayıp sadece gösterilir (elle girilmez, kullanıcı isteği).
+  // known: bu görünümde (örslü/örssüz) o seviyenin kaybı biliniyor mu (bot ölçtü ya da savaş raporundan).
+  const unitsHtml = (units, losses, known) =>
     Object.entries(units)
       .map(
         ([id, n]) => `
         <div class="lv-unit" data-u>
           <select data-t="unit">${unitOptions(id)}</select>
           <input type="number" data-t="count" min="0" value="${n}" title="Gidecek sayı">
-          ${losses ? `<span>kayıp</span><input type="number" data-t="loss" min="0" value="${losses[id] || 0}" title="Bu birimden ölmesi beklenen. Bot bu seviyeye saldırınca oyundan ölçüp otomatik doldurur; asker havuzu bu kadar fazladan basar.">` : ''}
+          ${
+            known
+              ? `<span class="loss" title="Bu birimden ölmesi beklenen (${isForgeView() ? 'örslü' : 'örssüz'}). Bot ölçer, elle girilmez.">kayıp ${losses[id] || 0}</span>`
+              : `<span class="loss none" title="Bu seviye ${isForgeView() ? 'örslü' : 'örssüz'} henüz denenmedi; ilk saldırıda ölçülüp yazılır.">kayıp —</span>`
+          }
           <button class="danger" data-a="delUnit" title="Birimi çıkar">✕</button>
         </div>`
       )
@@ -293,16 +370,35 @@
   }
 
   function levelHtml(r) {
-    const units = unitsHtml(r.units, r.losses);
-    const m = IB.measuredLosses(r.level);
+    const forge = isForgeView();
+    const kind = forge ? 'örslü' : 'örssüz';
+    const losses = (forge ? r.lossesForge : r.losses) || {};
+    const m = IB.measuredLosses(r.level, forge);
+    // Bot ölçmediyse: eski kayıt / oyunun savaş raporu (örssüz; raporda kimse ölmediyse 0 da bilinir).
+    const fromReport = !m && (Object.keys(losses).length > 0 || (!forge && IB.REPORT_LEVELS.has(r.level)));
+    const units = unitsHtml(r.units, losses, !!m || fromReport);
     const note = m
-      ? `<span title="Kayıp bot tarafından oyundan ölçülüp yazıldı (son ölçüm ${new Date(m.at).toLocaleString('tr-TR')}; bu seviyede ${m.count} ölçüm)">kayıp ölçüldü</span>`
-      : '<span title="Bot bu seviyeye henüz saldırmadı; ilk saldırının askerleri dönerken kayıp ölçülüp yazılır. Yazan değer varsa elle girilmiş ya da oyunun savaş raporundan alınmıştır.">kayıp henüz ölçülmedi</span>';
+      ? `<span class="meas" title="Son ölçüm ${new Date(m.at).toLocaleString('tr-TR')}">${kind} · ${m.count} ölçüm</span>`
+      : fromReport
+        ? `<span class="meas" title="Bot bu seviyeyi henüz ölçmedi; değer oyunun savaş raporundan / eski kayıttan. Bot saldırınca üzerine yazar.">${kind} · rapordan</span>`
+        : `<span class="meas">${kind} · denenmedi</span>`;
+    const t = IB.levelTimes(r.level);
+    const tm = t
+      ? `<span class="tm" title="${escapeHtml(
+          [
+            `Bu seviyenin ölçülen süreleri (son 3 saldırının ortalaması; ${t.count} saldırı kayıtlı):`,
+            `tur (bu seviyenin varışından sonraki seviyenin varışına): ${t.cycle ? fmtLong(t.cycle) : 'henüz yok'}`,
+            `yükleme: ${t.load !== null ? IB.fmtDur(t.load) : '?'} · yolculuk: ${t.journey ? IB.fmtDur(t.journey) : '?'}`,
+            `savaş: ${t.battle !== null ? IB.fmtDur(t.battle) : '?'} · köyün toparlanması (savaştan sonra): ${t.rebuild ? fmtLong(t.rebuild) : '?'}`,
+          ].join('\n')
+        )}">⏱ ${t.cycle ? fmtLong(t.cycle) : '…'}</span>`
+      : '';
     return `
       <div class="lv" data-lv data-level="${r.level}">
         <div class="lv-head">
           <b>Seviye ${r.level}</b>
           ${note}
+          ${tm}
           <button class="danger" data-a="delRow" title="Seviyeyi sil">✕</button>
         </div>
         ${units || '<div class="tbl-note err">Bu seviyede asker yok; seviye kullanılamaz.</div>'}
@@ -310,12 +406,14 @@
       </div>`;
   }
 
+  // Ekrandaki birimler + kayıtlı kayıplar (kayıp ekranda düzenlenmez; kayıttan aynen alınır, kalkan birimin kaybı düşer).
   function readTable() {
-    return [...$('tblRows').querySelectorAll('[data-lv]')].map((el) => ({
-      level: Number(el.dataset.level),
-      units: readUnits(el),
-      losses: readUnits(el, 'loss'),
-    }));
+    const stored = new Map(IB.getTable().map((r) => [r.level, r]));
+    return [...$('tblRows').querySelectorAll('[data-lv]')].map((el) => {
+      const level = Number(el.dataset.level);
+      const old = stored.get(level) || {};
+      return { level, units: readUnits(el), losses: { ...(old.losses || {}) }, lossesForge: { ...(old.lossesForge || {}) } };
+    });
   }
 
   function tableInfo(rows) {
@@ -326,6 +424,44 @@
       ? 'Askeri tanımlı seviye yok; rotasyon başlatılamaz.'
       : `Saldırı sadece tablodaki seviyelere gider (son seviye ${max}; köy daha yükseğe çıkınca bekler).` +
         (missing.length ? ` Tabloda olmayan ya da askersiz seviye: ${missing.join(', ')} — köy bu seviyedeyken saldırı gitmez, eklenince devam eder.` : '');
+  }
+
+  // Sabit üst çubuk: örsün oyundan son okunan durumu. Tablo sekmesinde ayrıca örs planı (sadece hesap).
+  function forgeView() {
+    const fi = M.forgeInfo ? M.forgeInfo() : {};
+    const st = fi.state;
+    const at = st ? ` (${new Date(st.at * 1000).toLocaleTimeString('tr-TR')} okundu)` : '';
+    $('forgeState').className = 'fs' + (st && st.active ? ' on' : '');
+    $('forgeState').textContent = !st
+      ? 'Örs durumu henüz okunmadı; rotasyon çalışınca tapınak ekranından okunur.'
+      : st.error
+        ? `Örs durumu okunamadı: ${st.error}${at}. Bu sırada ölçülen kayıplar tabloya yazılmaz.`
+        : st.cities === 0
+          ? `Örslü adada tapınaklı şehir yok: bütün savaşlar örssüz yazılır${at}.`
+          : st.active === null
+            ? `Örs durumu tapınak ekranından anlaşılamadı${at}; kayıplar yazılmıyor. 📋 Günlük dökümünü gönder.`
+            : st.active
+              ? `⚒ Örs şu an ETKİN, bitiş ${new Date(st.until * 1000).toLocaleString('tr-TR')}${at}.`
+              : `Örs şu an etkin değil${at}.`;
+    $('forgeSwitch').className = 'switch ' + lossView;
+    $('tbl').className = 'tbl ' + lossView;
+    const n = fi.scan ? fi.scan.cities.length : null;
+    const p = IB.forgePlan(n || 0);
+    $('tblPlan').textContent =
+      'Örs planı (şimdilik sadece hesap; bot örs basmaz): ' +
+      (p.total
+        ? `bütün tablo (1-${p.to}) kesintisiz ~${fmtLong(p.total)} sürüyor (${p.measured}/${p.levels} seviyenin tur süresi ölçüldü, gerisi ölçülenlerin ortalaması). `
+        : 'seviyelerin tur süreleri henüz ölçülmedi; bot saldırdıkça seviye seviye ölçülür (⏱). ') +
+      (n === null
+        ? 'Tapınaklı örs şehirleri henüz taranmadı.'
+        : n === 0
+          ? 'Örslü adada tapınaklı şehir yok.'
+          : `${n} tapınaklı örs şehri ≈ ${fmtLong(p.forgeSec)} örs` +
+            (p.from
+              ? p.forgeSec >= p.total
+                ? ' → bütün tabloya yetiyor.'
+                : ` → en son seviyeler için kullanılır: seviye ${p.from}-${p.to}.`
+              : '.'));
   }
 
   let tableSelfSave = false;
@@ -339,6 +475,7 @@
     const rows = IB.getTable();
     $('tblRows').innerHTML = rows.map(levelHtml).join('');
     tableInfo(rows);
+    forgeView();
     const next = nextLevel(rows);
     $('tblAdd').textContent = `+ Seviye ekle (${next})`;
     const passive = M.passive;
@@ -351,12 +488,23 @@
     return last ? last.level + 1 : 1;
   }
 
-  $('tableBtn').addEventListener('click', () => {
-    const open = $('tbl').style.display === 'none';
-    $('tbl').style.display = open ? 'grid' : 'none';
-    $('tableBtn').textContent = open ? 'Seviye tablosu ▾' : 'Seviye tablosu ▸';
-    if (open) buildTable();
-  });
+  // Sekmeler: Rotasyonlar (kartlar + günlük) / Seviye tablosu. Seçilen sekme hatırlanır.
+  function showTab(t) {
+    tab = t;
+    writePref(TAB_KEY, t);
+    for (const b of root.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === t);
+    $('tabRot').style.display = t === 'rot' ? 'grid' : 'none';
+    $('tbl').style.display = t === 'tbl' ? 'grid' : 'none';
+    $('forgeBar').style.display = t === 'tbl' ? 'grid' : 'none';
+    if (t === 'tbl') buildTable();
+  }
+  for (const b of root.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+  for (const b of root.querySelectorAll('#forgeSwitch button'))
+    b.addEventListener('click', () => {
+      lossView = b.dataset.mode === 'forge' ? 'forge' : 'plain';
+      writePref(VIEW_KEY, lossView);
+      buildTable();
+    });
 
   $('tblRows').addEventListener('change', () => {
     if (M.passive) return;
@@ -401,7 +549,7 @@
 
   // Başka sekmede değişirse yeniden kur (kendi kaydımızda kurulum yukarıda gerektiğinde yapılır).
   IB.onTableChange(() => {
-    if (!tableSelfSave && $('tbl').style.display !== 'none') buildTable();
+    if (!tableSelfSave && tab === 'tbl') buildTable();
   });
 
   $('head').addEventListener('click', () => {
@@ -423,6 +571,11 @@
 
   IB.onChange(render);
   setInterval(render, 5000);
+  // Örs durumu/planı tablo sekmesi açıkken yarım dakikada bir tazelenir (tablo yeniden kurulmaz, düzenleme bozulmaz).
+  setInterval(() => {
+    if (tab === 'tbl') forgeView();
+  }, 30000);
+  showTab(tab);
   try {
     if (localStorage.getItem('ikabot.panelOpen') === '1') {
       $('panel').classList.remove('collapsed');

@@ -14,6 +14,9 @@
   const OLD_KEY = 'ikabot.barbar.v1';
   const LOG_KEY = 'ikabot.barbar.log';
   const LOCK_KEY = 'ikabot.barbar.lock';
+  const FORGE_KEY = 'ikabot.barbar.forge.v1';
+  const FORGE_SCAN_MS = 12 * 3600000; // örslü adada tapınaklı şehirlerin taranma aralığı
+  const FORGE_STATE_SEC = 1800; // çalışan rotasyon varken örs durumu en az bu aralıkla tazelenir (panel için)
   const STOCK_CHECK_MS = [900000, 1500000]; // asker havuzunun düzenli kontrol aralığı: rastgele 15-25 dk
   const SPEAR_CHECK_MS = [1800000, 3000000]; // sömürgedeki mızrakçılara bakma aralığı: rastgele 30-50 dk
   // Bir rotasyonun iki kontrolü arasındaki en uzun bekleme. Zamanı bilinen işler (gönderim anı, dönen gemiler)
@@ -55,6 +58,32 @@
   // Yan adaya yolculuk süresi oyunun saldırı formundan okunur; form henüz hiç açılmadıysa bu değer kullanılır
   // (barbar sömürgesi yan adada, yolculuk en fazla ~13 dk).
   const JOURNEY_DEFAULT = 13 * 60;
+
+  // ---------- Örs (Hephaistos'un Demirhanesi mucizesi) ----------
+  // Ana saldırının kaybı örslü ve örssüz ayrı yazılır (bkz. IB.recordLoss). F0: gönderimden hemen sonra okunan örs
+  // durumu, F1: askerler dönüş yolundayken okunan (bkz. Manager.forgeNow). arriveAt: tahmini varış (savaşın başı),
+  // battleEnd: askerlerin dönüş yoluna çıktığı an (eve varış − yolculuk). Örs savaşın tamamında etkinse örslü, hiç
+  // etkin değilse örssüz; savaşın ortasında bittiyse ya da basıldıysa ölçüm geçersizdir, hiçbir yere yazılmaz
+  // (kullanıcı isteği). Varış tahmin olduğu için varışın ±5 dk'sında biten örs de geçersiz sayılır.
+  // Döner: { forge: true|false } ya da { invalid: sebep }.
+  const FORGE_MARGIN = 300;
+  function forgeVerdict(F0, F1, arriveAt, battleEnd) {
+    if (!F1 || F1.error) return { invalid: 'örs durumu okunamadı' + (F1 && F1.error ? ` (${F1.error})` : '') };
+    if (F1.cities === 0 && (!F0 || F0.cities === 0)) return { forge: false }; // örslü adada tapınaklı şehir yok
+    if (!F0 || F0.error) {
+      // Gönderimde okunmamış (bu özellikten önce gönderilmiş saldırı): şimdi örs etkin değilse ve hiç sayaç yoksa
+      // (yakın zamanda basılmamış) örssüzdür.
+      if (F1.active === false && !F1.ends.some((e) => e > F1.at)) return { forge: false };
+      return { invalid: 'gönderim anındaki örs durumu bilinmiyor' };
+    }
+    if (F0.active === null || F1.active === null) return { invalid: 'örs durumu tapınak ekranından anlaşılamadı' };
+    const near = (a, b) => Math.abs(a - b) <= 5;
+    const fresh = F1.ends.some((e) => e > F0.at && !F0.ends.some((x) => near(x, e)));
+    if (F0.active && F0.until >= battleEnd + 60) return { forge: true };
+    if (F0.active && F0.until > arriveAt - FORGE_MARGIN) return { invalid: `örs savaşın ortasında bitti (${fmtTime(F0.until)})` };
+    if (F1.active || fresh) return { invalid: 'örs, saldırı yoldayken ya da savaş sırasında basıldı' };
+    return { forge: false };
+  }
 
   const CFG_DEFAULTS = {
     originId: null,
@@ -316,8 +345,9 @@
       };
     }
 
+    // Örs şu an etkinse (ve en az 1 saat daha sürecekse) o seviyenin örslü kaybı kullanılır (asker havuzu için).
     plan(level) {
-      return IB.planForLevel(level);
+      return IB.planForLevel(level, this.mgr.forgeOn());
     }
 
     // Ana saldırının gemisi. Köy ayaktaysa kaynak oyundan (köy penceresi, arka planda) okunur ve gereken gemi
@@ -435,7 +465,7 @@
       // Taktiğin askerleri dönüş yolundaysa kaybı oyundan ölç (asker havuzu bir sonraki turun kaybını önceden basar).
       await this.measureTacticLoss(snap);
       // Ana saldırının askerleri dönüş yolundaysa kaybı ölç; seviye tablosundaki kayıp otomatik güncellenir.
-      this.measureMainLoss(snap);
+      await this.measureMainLoss(snap);
 
       // Sömürgeye giden/sömürgeden çıkan yağma dışı seferler (kaynak taşıma, mızrakçı konuşlandırma)
       // köyü ilgilendirmez; saldırıyı bekletmez.
@@ -461,6 +491,12 @@
         if (destroyed || bv.level > la.level) {
           la.evaluated = true;
           st.lastLooted = { level: la.level, at: now };
+          // Süre verisi: köyün yeniden kurulacağı an (savaşın bitişinden itibaren toparlanma süresi).
+          if (la.timeId && destroyed && bv.cooldownEnd)
+            IB.patchAttackTime(la.timeId, {
+              cooldownEnd: bv.cooldownEnd,
+              rebuildSec: la.battleEnd ? Math.max(0, Math.round(bv.cooldownEnd - la.battleEnd)) : null,
+            });
           this.log(
             `Seviye ${la.level} yağmalandı.` +
               (bv.resourceTotal > 0 ? ` Köyde ${bv.resourceTotal} kaynak kaldı; askerler dönünce şahmerdan taktiğiyle alınacak.` : '')
@@ -669,18 +705,19 @@
         (short ? `; gemi yetmedi (${ships.need} gerekli, ${free} boşta), kalan kaynak şahmerdan taktiğiyle alınacak` : '') +
         `, yolculuk ${fmtDur(form.journeyTime || 0)}`;
       delete st.shipWait;
-      st.lastAttack = {
+      const sentRec = (st.lastAttack = {
         level,
         sentAt: now,
         journey: form.journeyTime,
         evaluated: false,
         units: sent,
         expectedLosses: plan.expectedLosses,
-      };
+      });
       this.save();
       this.log('Saldırı gönderildi → ' + desc);
       this.needStockCheck = true;
-      if (troopShips > 0) await this.learnLoading(weight, queueEnd, loadEst);
+      const learned = troopShips > 0 ? await this.learnLoading(weight, queueEnd, loadEst) : null;
+      await this.noteAttackTimes(sentRec, learned !== null ? learned : loadEst.sec, Math.max(queueEnd, now));
       return 60;
     }
 
@@ -861,7 +898,7 @@
     // buna göre önceden basar. Her saldırı için bir kez. Askerlerin hepsi öldüyse dönen hareket olmaz, ölçülemez.
     // Dönen ordu bu rotasyonun adasından, bu kaynak şehirden olmalı ve sadece gönderilen birimlerden oluşmalı
     // (taktiğin ordusu ya da tek dönen şahmerdan karışmasın).
-    measureMainLoss(snap) {
+    async measureMainLoss(snap) {
       const { cfg, st } = this;
       const la = st.lastAttack;
       if (!la || la.lossMeasured || !la.units || !Object.keys(la.units).length) return;
@@ -883,19 +920,69 @@
         const d = n - (back.units[id] || 0);
         if (d > 0) lost[id] = d;
       }
+      // Örs: savaşın tamamında etkin miydi? Durum okunamazsa (bağlantı vb.) askerler yoldayken birkaç kez daha denenir.
+      const F1 = await this.mgr.forgeNow(0);
+      if (F1.error && (la.forgeTries || 0) < 3) {
+        la.forgeTries = (la.forgeTries || 0) + 1;
+        this.save();
+        return;
+      }
+      const journey = la.journey || st.journey || JOURNEY_DEFAULT;
+      const battleEnd = back.eventTime - journey;
+      const arriveAt = la.arriveAt || battleEnd;
+      const v = forgeVerdict(la.forge0, F1, arriveAt, battleEnd);
       la.lossMeasured = true;
       la.lost = lost;
+      la.battleEnd = battleEnd;
       this.save();
-      const res = IB.recordLoss({ level: la.level, sent, lost });
+      if (la.timeId)
+        IB.patchAttackTime(la.timeId, {
+          battleEnd,
+          battleSec: la.arriveAt ? Math.max(0, Math.round(battleEnd - la.arriveAt)) : null,
+          homeAt: back.eventTime,
+          forge: v.invalid ? null : v.forge,
+          lost,
+        });
       const fmt = (u) => (Object.keys(u).length ? IB.describeUnits(u) : 'yok');
+      if (v.invalid) {
+        this.log(
+          `Seviye ${la.level} kaybı ölçüldü (${fmt(lost)}, dönen: ${IB.describeUnits(back.units)}) ama tabloya yazılmadı: ${v.invalid}. ` +
+            'Örslü/örssüz olduğu kesin olmayan savaş geçersiz sayılır.',
+          'warn'
+        );
+        return;
+      }
+      const kind = v.forge ? 'örslü' : 'örssüz';
+      const res = IB.recordLoss({ level: la.level, sent, lost, forge: v.forge });
       this.log(
-        `Seviye ${la.level} kaybı (oyundan ölçüldü): ${fmt(lost)} (dönen: ${IB.describeUnits(back.units)}).` +
+        `Seviye ${la.level} kaybı (oyundan ölçüldü, ${kind}): ${fmt(lost)} (dönen: ${IB.describeUnits(back.units)}).` +
           (res
-            ? ` Seviye tablosunda ${res.level}. seviyenin kaybı olarak yazıldı: ${fmt(res.after)}` +
+            ? ` Seviye tablosunda ${res.level}. seviyenin ${kind} kaybı olarak yazıldı: ${fmt(res.after)}` +
               (JSON.stringify(res.before) !== JSON.stringify(res.after) ? ` (önce: ${fmt(res.before)}).` : '.')
             : '')
       );
       if (cfg.autoTrain) this.needStockCheck = true;
+    }
+
+    // Ana saldırı gönderildikten hemen sonra: tahmini varış, örsün o anki durumu ve süre kaydı (örs planı için veri,
+    // bkz. IB.recordAttackTime). Hata saldırıyı etkilemez; örs okunamazsa o saldırının kaybı geçersiz sayılabilir.
+    // loadSec: limanda yükleme (oyunda ölçülen ya da tahmin), departFrom: yüklemenin başladığı an (limandaki sıranın sonu).
+    async noteAttackTimes(la, loadSec, departFrom) {
+      const journey = la.journey || this.st.journey || JOURNEY_DEFAULT;
+      la.loadSec = Math.round(loadSec || 0);
+      la.arriveAt = Math.round(departFrom + la.loadSec + journey);
+      la.forge0 = await this.mgr.forgeNow(0);
+      la.timeId = IB.recordAttackTime({
+        rot: this.id,
+        level: la.level,
+        sentAt: la.sentAt,
+        loadSec: la.loadSec,
+        queueSec: Math.max(0, Math.round(departFrom - la.sentAt)),
+        journey,
+        arriveAt: la.arriveAt,
+        forgeAtSend: la.forge0.error ? null : la.forge0.active,
+      });
+      this.save();
     }
 
     // Taktiğin son turunun askerleri dönüş yolundaysa (savaş olmuş, hareket listesi sağ kalanları gösterir) kaybı
@@ -1179,7 +1266,7 @@
     // queueEnd: gönderimden hemen önce limandaki sıranın bitişi (unix sn); est: gönderimdeki tahmin (loadingFor).
     async learnLoading(weight, queueEnd, est) {
       const { cfg, st } = this;
-      if (!weight) return;
+      if (!weight) return null;
       try {
         const snap = await G.snapshot(cfg.originId);
         const now = IB.now();
@@ -1187,7 +1274,7 @@
         const sec = Math.round(now + q.wait - Math.max(queueEnd, now - 10));
         if (!q.count || sec < 5) {
           this.log(`Yükleme süresi ölçülemedi (limanda yüklenen filo görünmüyor); tahmin ${fmtDur(est.sec)} (${est.src}) kullanılmaya devam edecek.`, 'warn');
-          return;
+          return null;
         }
         const speed = await this.loadSpeed();
         const base = speed ? (weight / speed) * 60 : null;
@@ -1201,7 +1288,10 @@
             '; sonraki gönderimler köy kurulmadan bu kadar erken de yola çıkar.',
           off && !first ? 'warn' : 'info'
         );
-      } catch (e) {}
+        return sec;
+      } catch (e) {
+        return null;
+      }
     }
 
     // ---------- Asker ihtiyacı ----------
@@ -1415,7 +1505,109 @@
       this._barbLogged = barbKey;
       const hostile = G.hostileMovements(snap.movements, barbarianIslands);
       if (hostile.length) throw new GameError('Düşman hareketi tespit edildi: ' + desc(hostile), 'global');
-      return new Set(snap.cities.map((c) => c.id));
+      this._cityIds = snap.cities.map((c) => c.id);
+      return new Set(this._cityIds);
+    },
+
+    // ---------- Örs (Hephaistos'un Demirhanesi mucizesi) ----------
+    // Örslü adada tapınağı olan şehirler 12 saatte bir (ya da şehir listesi değişince) taranır: her şehrin binaları ve
+    // adasının harikası okunur. Örsün etkin olup olmadığı bu şehirlerin tapınak ekranından okunur (bkz. G.templeState).
+    // Okunan durum panel ve sekmeler için saklanır (ikabot.barbar.forge.v1). Örs basılmaz (henüz sadece veri toplanıyor).
+    forgeInfo() {
+      try {
+        return JSON.parse(localStorage.getItem(FORGE_KEY)) || {};
+      } catch (e) {
+        return {};
+      }
+    },
+    saveForge(info) {
+      try {
+        localStorage.setItem(FORGE_KEY, JSON.stringify(info));
+      } catch (e) {}
+    },
+
+    async forgeCities(cityIds) {
+      const info = this.forgeInfo();
+      const key = [...cityIds].sort((a, b) => a - b).join(',');
+      if (info.scan && info.scan.key === key && Date.now() - info.scan.at < FORGE_SCAN_MS) return info.scan.cities;
+      const cities = [];
+      const temples = [];
+      const islands = {};
+      for (const id of cityIds) {
+        const c = await G.city(id);
+        const t = G.findBuilding(c, 'temple');
+        if (!t || (/constructionSite/.test(t.building) && !t.level)) continue; // tapınak yok ya da ilk kez kuruluyor
+        if (!islands[c.islandId]) islands[c.islandId] = await G.island(c.islandId);
+        const isl = islands[c.islandId];
+        const forge = G.isForgeIsland(isl);
+        temples.push(`${c.name} (${isl.wonderName || 'harika adı yok'} #${isl.wonder}${forge ? ', örs' : ''})`);
+        if (forge) cities.push({ id: c.id, name: c.name, position: t.index, islandId: c.islandId, wonderLevel: isl.wonderLevel });
+      }
+      const fresh = this.forgeInfo();
+      fresh.scan = { key, at: Date.now(), cities };
+      this.saveForge(fresh);
+      const msg =
+        `Örs taraması: tapınaklı şehirler: ${temples.join(', ') || 'yok'}. Örslü adada tapınaklı şehir: ${cities.length}` +
+        (cities.length ? ` (${cities.map((c) => c.name).join(', ')}).` : '.');
+      if (msg !== info.scanMsg) {
+        IB.log(msg);
+        const f2 = this.forgeInfo();
+        f2.scanMsg = msg;
+        this.saveForge(f2);
+      }
+      return cities;
+    },
+
+    // Örsün şu anki durumu (maxAge sn'den eskiyse oyundan taze okunur). Döner: { at, cities: örslü adada tapınaklı
+    // şehir sayısı, active: true|false|null (anlaşılamadı), until: etkinliğin bitişi, ends: bütün sayaç bitişleri }
+    // ya da okunamadıysa { at, error }. Hata atmaz (duraklatma hariç): saldırı akışını engellemez.
+    async forgeNow(maxAge = 60) {
+      const info = this.forgeInfo();
+      // Okunamadıysa (hata) panel için en erken 5 dk sonra tekrar denenir; maxAge 0 ise hep taze okunur.
+      if (info.state && IB.now() - info.state.at < (info.state.error ? Math.min(maxAge, 300) : maxAge)) return info.state;
+      let state;
+      try {
+        const ids = this._cityIds || [];
+        if (!ids.length) throw new GameError('şehir listesi henüz okunmadı', 'session');
+        const cities = await this.forgeCities(ids);
+        let active = false;
+        let until = null;
+        const ends = [];
+        const unknown = [];
+        for (const c of cities) {
+          const t = await G.templeState(c.id, c.position);
+          ends.push(...t.ends);
+          if (t.active === null) unknown.push(`${c.name}: ${t.raw}`);
+          else if (t.active) {
+            active = true;
+            until = Math.max(until || 0, t.until || 0) || null;
+          }
+        }
+        state = { at: IB.now(), cities: cities.length, active: active ? true : unknown.length ? null : false, until, ends };
+        if (unknown.length) {
+          const dump = unknown.join(' || ').slice(0, 4000);
+          const f = this.forgeInfo();
+          if (f.dump !== dump) {
+            f.dump = dump;
+            this.saveForge(f);
+            IB.log(`Örs durumu tapınak ekranından anlaşılamadı; bu sırada ölçülen kayıplar tabloya yazılmaz. Bot çubuğundaki 📋 Günlük dökümünü gönder. ${dump.slice(0, 600)}`, 'warn');
+          }
+        }
+      } catch (e) {
+        if (e instanceof GameError && e.kind === 'paused') throw e;
+        if (!(e instanceof GameError)) console.error(e);
+        state = { at: IB.now(), error: (e && e.message) || String(e) };
+      }
+      const f = this.forgeInfo();
+      f.state = state;
+      this.saveForge(f);
+      return state;
+    },
+
+    // Örs şu an etkin ve en az 1 saat daha sürecek mi (son okunan duruma göre; istek yapmaz).
+    forgeOn() {
+      const s = this.forgeInfo().state;
+      return !!(s && s.active && s.until && s.until > IB.now() + 3600);
     },
 
     // ---------- Asker havuzu ----------
@@ -1721,6 +1913,12 @@
             this.current = 'stock';
             emit();
             await this.checkStocks();
+            // Panelde örs durumu güncel kalsın (çalışan rotasyon varken yarım saatte bir).
+            if (this.rotations.some((r) => r.ready) && !IB.isPaused('barbar')) {
+              try {
+                await this.forgeNow(FORGE_STATE_SEC);
+              } catch (e) {} // duraklatıldı: bir sonraki turda
+            }
             this.current = null;
             emit();
 

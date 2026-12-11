@@ -67,6 +67,16 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   dönecekler beklenir (kullanıcı isteği); erken gönderimde beklenmez.
   Mancınık oyunda artık kullanılmıyor (havan topu); listede kalsın, silme. Ganimet gemisi elle girilmez: erken gönderimde
   köy kaynağı gömülü wiki tablosundan (`IB.villageLoot`) alınır. Kayıp birim başına (`losses: {birim: sayı}`).
+- **Örslü/örssüz kayıp ve örs durumu canlıda henüz doğrulanmadı** (`forgeVerdict`/`measureMainLoss`/`noteAttackTimes`/
+  `Manager.forgeNow`/`forgeCities` in `src/rotation.js`, `G.templeState`/`G.isForgeIsland` in `src/game.js`, anahtar
+  `ikabot.barbar.forge.v1`). Kayıplar iki sütunda: `losses` örssüz (eski kayıtların hepsi, kullanıcı isteği), `lossesForge`
+  örslü; kayıp günlüğünde `forge: true`. Kayıp elle girilemez (kullanıcı isteği). Örs savaşın ortasında başlayıp bittiyse ölçüm
+  hiçbir yere yazılmaz. Örs şehri: tapınaklı ve adasının harikası 1 numara (Hephaistos) ya da adı uyan; tapınak ekranındaki
+  countdown alanlarının hangisinin etkinlik, hangisinin bekleme olduğu alan adından/iki sayaçta kısa olandan tahmin ediliyor;
+  anlaşılamazsa `active: null` ve ham ekran `forge.v1.dump`'a. Sorun çıkarsa Günlük dökümünü iste.
+  Süre verisi (`IB.recordAttackTime`/`IB.levelTimes`/`IB.forgePlan` in `src/table.js`, anahtar `ikabot.barbar.times.v1`):
+  sadece veri ve plan hesabı, **örs basılmıyor** (kullanıcı isteği: önce veri). Sonraki adım: plana göre en son seviyelerde
+  örsü otomatik basmak (tapınaklı örs şehri başına 1 gün, kullanıcının verdiği değer).
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in
   `src/rotation.js`). Ana saldırı dönünce köyde kaynak kaldıysa **her zaman** (miktar ne olursa olsun; eski "Ek
   seferler" seçeneği kullanıcı isteğiyle kaldırıldı, geri getirme): 1 şahmerdan (köyün süresini uzatır, geri döner; tekrar basılmaz),

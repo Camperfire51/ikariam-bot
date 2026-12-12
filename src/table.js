@@ -22,7 +22,10 @@
   IB.SPEARMAN = SPEARMAN;
   // Kuşatma birimleri barbar savaşında ölmez (barbarların uzak menzilli/topçu birimi yok);
   // aynı şehri kullanan rotasyonlar bunları sırayla kullanır (toplanmaz).
+  // Bot bunları HİÇ basmaz (kullanıcı isteği, 2026-12-12: yanlışlıkla havan topu/şahmerdan basmıştı): eksik görünürse sadece
+  // uyarır, elle basılır. Kayıpları da yazılmaz (hep 0).
   IB.SIEGE_UNITS = new Set([RAM, CATAPULT, MORTAR]);
+  IB.withoutSiege = (u) => Object.fromEntries(Object.entries(u || {}).filter(([id]) => !IB.SIEGE_UNITS.has(String(id))));
 
   // Tabloda seçilebilecek kara birimleri (oyundaki birim numaraları).
   IB.LAND_UNITS = [
@@ -124,7 +127,7 @@
       const units = cleanUnits(r.units);
       const only = (l) => {
         const o = {};
-        for (const [id, n] of Object.entries(cleanUnits(l))) if (units[id]) o[id] = Math.min(n, units[id]);
+        for (const [id, n] of Object.entries(cleanUnits(l))) if (units[id] && !IB.SIEGE_UNITS.has(id)) o[id] = Math.min(n, units[id]);
         return o;
       };
       out.push({ level, units, losses: only(r.losses), lossesForge: only(r.lossesForge) });
@@ -278,7 +281,7 @@
     const s = samples[samples.length - 1];
     if (!s) return null;
     const losses = {};
-    for (const id of Object.keys(s.sent || {})) losses[id] = int((s.lost || {})[id]);
+    for (const id of Object.keys(s.sent || {})) losses[id] = IB.SIEGE_UNITS.has(id) ? 0 : int((s.lost || {})[id]);
     return { losses, count: samples.length, at: s.at };
   };
 
@@ -303,7 +306,7 @@
   // Bir saldırının ölçülen kaybını saklar ve tablonun o seviyesini (örslü ya da örssüz sütun) günceller.
   IB.recordLoss = ({ level, sent, lost, forge }) => {
     const list = IB.getLossLog();
-    list.push({ at: Date.now(), level, sent: cleanUnits(sent), lost: cleanUnits(lost), forge: !!forge });
+    list.push({ at: Date.now(), level, sent: cleanUnits(sent), lost: IB.withoutSiege(cleanUnits(lost)), forge: !!forge });
     try {
       localStorage.setItem(LOSS_KEY, JSON.stringify(list.slice(-LOSS_KEEP)));
     } catch (e) {}

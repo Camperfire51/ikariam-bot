@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.11-1310",
+  "version": "2026.12.12-0911",
   "files": [
     "src/api.js",
     "src/table.js",

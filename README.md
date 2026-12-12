@@ -76,7 +76,7 @@ Barbar panelinin üstünde iki sekme var: **Rotasyonlar** (kartlar ve günlük) 
 | 28 | 400 | 60 | 70 | 24 | 24 | 16 | 6 |
 | 29 | 500 | 60 | 140 | 24 | 30 | 30 | boş (rapor savaş sürerken okundu, kesin değil; bot ilk saldırıda ölçer) |
 
-Surları **havan topu** yıkar (mancınık oyunda artık kullanılmıyor; birim listesinde durur). Havan topu ve koçbaşı barbar savaşında ölmez sayılır (barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır. Şahmerdan taktiğinde tek giden şahmerdan da geri döner; asker havuzu onu yoldayken "dönecek" sayar, yenisini basmaz.
+Surları **havan topu** yıkar (mancınık oyunda artık kullanılmıyor; birim listesinde durur). Havan topu ve koçbaşı barbar savaşında ölmez sayılır (barbarın topçusu/uzak menzillisi yok); asker havuzunda kuşatma birimi sayılır. Şahmerdan taktiğinde tek giden şahmerdan da geri döner; asker havuzu onu yoldayken "dönecek" sayar, yenisini basmaz. **Bot kuşatma birimlerini (havan topu, şahmerdan/koçbaşı, mancınık) hiçbir zaman basmaz** (asker havuzu, taktik kaybı, hiçbir yol): eksik görünürlerse (savaşta ya da başka bir harekette oldukları için sayılmamış olabilirler) günlüğe bir kez uyarı yazılır, saldırı dönmelerini bekler; gerçekten eksikse elle basılır. Kayıpları da hiç yazılmaz (hep 0).
 
 ## Akış
 - **Gönderim zamanı (otomatik, ayarı yok):** Askerler köy toparlandıktan rastgele 30-90 sn sonra varacak şekilde yola çıkar. Gönderim = köyün yeniden kurulacağı an − (limandaki sıra + yükleme + yolculuk). Hepsi oyundan okunur:

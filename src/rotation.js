@@ -915,10 +915,11 @@
         );
       });
       if (!back) return;
+      // Kuşatma birimleri (havan topu, şahmerdan, mancınık) ölmez: dönüşte görünmeseler de kayıp sayılmaz.
       const lost = {};
       for (const [id, n] of Object.entries(sent)) {
         const d = n - (back.units[id] || 0);
-        if (d > 0) lost[id] = d;
+        if (d > 0 && !IB.SIEGE_UNITS.has(id)) lost[id] = d;
       }
       // Örs: savaşın tamamında etkin miydi? Durum okunamazsa (bağlantı vb.) askerler yoldayken birkaç kez daha denenir.
       const F1 = await this.mgr.forgeNow(0);
@@ -996,7 +997,7 @@
       const lost = {};
       for (const [id, n] of Object.entries(TACTIC_UNITS)) {
         const d = n - (back.units[id] || 0);
-        if (d > 0) lost[id] = d;
+        if (d > 0 && !IB.SIEGE_UNITS.has(id)) lost[id] = d;
       }
       t.lossMeasured = t.count;
       this.save();
@@ -1018,7 +1019,8 @@
     // (kaynak, kuyruk vb.) sadece günlüğe yazılır; asker havuzu dönen askerleri saydığı için eksiği sonra tamamlar.
     async trainTacticReplacement(lost) {
       const { cfg } = this;
-      if (!cfg.autoTrain) return;
+      lost = IB.withoutSiege(lost); // kuşatma birimi asla basılmaz
+      if (!cfg.autoTrain || !Object.keys(lost).length) return;
       const what = IB.describeUnits(lost);
       try {
         const city = await G.city(cfg.originId);
@@ -1333,6 +1335,14 @@
         return 900;
       }
       this.needStockCheck = true;
+      const siege = Object.keys(missing).filter((id) => IB.SIEGE_UNITS.has(id));
+      if (siege.length) {
+        const sd = IB.describeUnits(Object.fromEntries(siege.map((id) => [id, missing[id]])));
+        this.setStatus(
+          `Seviye ${level} için eksik: ${desc}. ${sd} kuşatma birimi; bot bunları basmaz (ölmezler). Savaştan ya da hareketten dönmeleri bekleniyor; gerçekten eksikse elle bas.`
+        );
+        return 300;
+      }
       const pool = this.mgr.stockInfo[cfg.originId];
       const q = pool && pool.queueEndsIn ? ` Eğitim kuyruğu ${fmtDur(pool.queueEndsIn)} sonra bitiyor.` : '';
       const why = pool && pool.problem ? ` Basım yapılamadı: ${pool.problem}` : '';
@@ -1352,6 +1362,7 @@
     _stockAt: {},
     _stockGap: {},
     _stockMsg: {},
+    _siegeMsg: {}, // kuşatma birimi eksik uyarısı (aynısı tekrar yazılmaz)
     _wake: null,
     _looping: false,
 
@@ -1703,14 +1714,25 @@
       for (const b of info.queue) for (const [id, n] of Object.entries(b.units)) queued[id] = (queued[id] || 0) + n;
 
       const deficit = {};
+      const siegeShort = {}; // kuşatma birimi (havan topu, şahmerdan, mancınık): bot HİÇ basmaz, sadece uyarır
       const have = {};
       const parts = [];
       for (const [id, n] of Object.entries(need)) {
         const h = (home[id] && home[id].amount) || 0;
         have[id] = h + (queued[id] || 0) + (returning[id] || 0);
-        if (have[id] < n) deficit[id] = n - have[id];
+        if (have[id] < n) (IB.SIEGE_UNITS.has(id) ? siegeShort : deficit)[id] = n - have[id];
         parts.push(`${IB.UNIT_NAMES[id] || id}: gereken ${n}, elde ${have[id]} (şehirde ${h}, eğitimde ${queued[id] || 0}, dönecek ${returning[id] || 0})`);
       }
+      // Kuşatma birimleri barbar savaşında ölmez; eksik görünmeleri (savaşta ya da başka bir harekette oldukları için
+      // sayılmamaları) basım sebebi değildir. Gerçekten eksikse elle basılır.
+      const siegeKey = JSON.stringify(siegeShort);
+      if (Object.keys(siegeShort).length && this._siegeMsg[originId] !== siegeKey)
+        IB.log(
+          `[Asker havuzu ${city.name}] ${IB.describeUnits(siegeShort)} eksik görünüyor; kuşatma birimleri ölmediği için bot bunları basmaz ` +
+            `(şu an savaşta ya da başka bir harekette olabilirler). Gerçekten eksikse elle bas. ${parts.join('; ')}.`,
+          'warn'
+        );
+      this._siegeMsg[originId] = siegeKey;
       parts.unshift(`Hedef: ${ranges.join(', ')}`);
       const ends = info.queue.map((b) => b.endsIn).filter((x) => x !== null);
       this.stockInfo[originId] = {
@@ -1759,6 +1781,8 @@
       const total = (q) => q.reduce((s, b) => s + Object.values(b.units).reduce((a, n) => a + n, 0), 0);
       // Emri verir; oyun hata vermeden yok sayabildiği için kuyruğu yeniden okuyup emrin girdiğini doğrular.
       const train = async (units, before) => {
+        units = IB.withoutSiege(units); // son güvenlik: kuşatma birimi asla emre girmez
+        if (!Object.keys(units).length) return { ok: false, why: 'kuşatma birimi basılmaz', info: before };
         let res;
         try {
           res = await G.trainUnits({ cityId: originId, position: barracks.index, units, info: before });
@@ -1783,7 +1807,7 @@
       for (let k = 0; k < tiers.length; k++) {
         const want = {};
         for (const [id, n] of Object.entries(tiers[k])) {
-          if (blockedUnits[id]) continue;
+          if (blockedUnits[id] || IB.SIEGE_UNITS.has(id)) continue; // kuşatma birimi asla basılmaz
           const d = n - (have[id] || 0) - (ordered[id] || 0);
           if (d > 0) want[id] = d;
         }

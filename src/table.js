@@ -56,6 +56,42 @@
   ];
   IB.villageLoot = (level) => VILLAGE_LOOT[level - 1] || 0;
 
+  // Oyunda görülen gerçek köy kaynağı, seviye seviye (kullanıcı isteği: gemi ezbere değil, gerçek kaynağa göre gitsin).
+  // Köy ayaktayken (kurulmuş, henüz yağmalanmamış) okunan toplam kaynak saklanır; her görüşte son değer yazılır.
+  // Erken gönderimde köy henüz kurulmadığı için kaynağı görünmez: o seviyenin öğrenilmiş değeri kullanılır, seviye hiç
+  // görülmediyse wiki tablosu (bkz. IB.expectedLoot). Anahtar ikabot.barbar.loot.v1: { seviye: { loot, at, count } }.
+  const LOOT_KEY = 'ikabot.barbar.loot.v1';
+  const readLoot = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(LOOT_KEY) || '{}');
+      return v && typeof v === 'object' ? v : {};
+    } catch (e) {
+      return {};
+    }
+  };
+  IB.learnedLoot = (level) => {
+    const x = readLoot()[level];
+    return x && Number(x.loot) > 0 ? x : null;
+  };
+  // Döner: önceki öğrenilmiş değer (yoksa null).
+  IB.recordVillageLoot = (level, loot) => {
+    level = Math.floor(Number(level) || 0);
+    loot = Math.floor(Number(loot) || 0);
+    if (!level || loot <= 0) return null;
+    const all = readLoot();
+    const before = all[level] ? all[level].loot : null;
+    all[level] = { loot, at: Date.now(), count: ((all[level] && all[level].count) || 0) + 1 };
+    try {
+      localStorage.setItem(LOOT_KEY, JSON.stringify(all));
+    } catch (e) {}
+    return before;
+  };
+  // Köy kurulmadan önce o seviyenin beklenen kaynağı: { loot, src: 'oyunda görüldü' | 'tablodan' }.
+  IB.expectedLoot = (level) => {
+    const x = IB.learnedLoot(level);
+    return x ? { loot: x.loot, src: 'oyunda görüldü' } : { loot: IB.villageLoot(level), src: 'tablodan; bu seviye henüz oyunda görülmedi' };
+  };
+
   // Varsayılan tablo, 1-19: kullanıcının seviye tablosu (seviye, buhar devi, havan topu). 10. seviyeden itibaren sur için
   // 12 havan topu (eskiden mancınıktı). Oyunun savaş raporlarına göre bu seviyelerde buhar devi neredeyse hiç ölmüyor;
   // kayıp boş başlar, saldırı yapılınca oyundan ölçülen değer yazılır.
@@ -252,7 +288,7 @@
     if (!row || !Object.keys(row.units).length) return null;
     const [first, second] = forge ? [row.lossesForge, row.losses] : [row.losses, row.lossesForge];
     const losses = IB.measuredLosses(level, forge) || Object.keys(first).length ? first : second; // (ölçüm || dolu) ? first : second
-    return { level, units: { ...row.units }, expectedLosses: { ...losses }, expectedLoot: IB.villageLoot(level) };
+    return { level, units: { ...row.units }, expectedLosses: { ...losses }, expectedLoot: IB.expectedLoot(level).loot, lootSrc: IB.expectedLoot(level).src };
   };
 
   // ---------- Ölçülen kayıplar ----------

@@ -393,12 +393,17 @@
           ].join('\n')
         )}">⏱ ${t.cycle ? fmtLong(t.cycle) : '…'}</span>`
       : '';
+    const lo = IB.learnedLoot(r.level);
+    const loot = lo
+      ? `<span class="tm" title="Köyün oyunda görülen gerçek kaynağı (son görülme ${new Date(lo.at).toLocaleString('tr-TR')}, ${lo.count} kez). Erken gönderimde ganimet gemisi buna göre hesaplanır.">💰 ${lo.loot}</span>`
+      : `<span class="tm" title="Bu seviyenin kaynağı henüz oyunda görülmedi; ilk erken gönderimde gemi wiki tablosuna göre (${IB.villageLoot(r.level)}) gider, köy kurulunca gerçek değer okunup öğrenilir.">💰 ?</span>`;
     return `
       <div class="lv" data-lv data-level="${r.level}">
         <div class="lv-head">
           <b>Seviye ${r.level}</b>
           ${note}
           ${tm}
+          ${loot}
           <button class="danger" data-a="delRow" title="Seviyeyi sil">✕</button>
         </div>
         ${units || '<div class="tbl-note err">Bu seviyede asker yok; seviye kullanılamaz.</div>'}

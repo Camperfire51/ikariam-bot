@@ -353,8 +353,9 @@
     // Ana saldırının gemisi. Köy ayaktaysa kaynak oyundan (köy penceresi, arka planda) okunur ve gereken gemi
     // hesaplanır: askerler + köydeki yağmanın tamamı, askerlerin son gemisindeki boş yere de yağma yüklenir,
     // toplam yukarı yuvarlanır (örn. 500'lük gemide 200 asker yükü + 5000 kaynak = 5200 → 11 gemi).
-    // Erken gönderimde köy yıkık, yeni seviyenin kaynağı oyunda görünmez: köyün o seviyedeki kaynağı wiki tablosundan
-    // alınır (IB.villageLoot) ve aynı hesapla gemi bulunur (askerler + kaynak).
+    // Erken gönderimde köy yıkık, yeni seviyenin kaynağı oyunda görünmez: o seviyenin oyunda daha önce görülen gerçek
+    // kaynağı kullanılır (IB.expectedLoot; hiç görülmediyse wiki tablosu) ve aynı hesapla gemi bulunur (askerler + kaynak).
+    // Gerçek kaynak, köy kurulup askerler varınca okunup öğrenilir (bkz. observeLoot).
     // Kalan kaynağı şahmerdan taktiği köyden gerçek değeri okuyarak alır (bkz. followUp).
     // troopsOnShips: false ise (aynı ada) askerler gemiye binmez.
     shipPlan(plan, destroyed, bv, weight, cap, troopsOnShips) {
@@ -365,7 +366,8 @@
       return {
         troopShips,
         need,
-        desc: `${troopShips} taşıma + ${need - troopShips} ganimet, köyde ${loot} kaynak (${destroyed ? 'tablodan; köy henüz kurulmadı' : 'oyundan'})`,
+        loot,
+        desc: `${troopShips} taşıma + ${need - troopShips} ganimet, köyde ${loot} kaynak (${destroyed ? `köy henüz kurulmadı; ${plan.lootSrc || 'tablodan'}` : 'oyundan, şu an'})`,
       };
     }
 
@@ -473,12 +475,15 @@
       const isPlunder = (m) => m.event && (m.event.missionIconClass === 'plunder' || Number(m.event.mission) === 13);
       const own = G.ownMovementsForIsland(snap.movements, cfg.targetIslandId).filter((m) => isPlunder(m) || !touchesColony(m));
       if (own.length) {
+        await this.observeLoot(snap);
         const next = Math.min(...own.map((m) => Number(m.eventTime)));
         this.setStatus(`Barbar adasında ${own.length} hareketimiz var; ${fmtTime(next)} bekleniyor.`);
         return next - now + 5;
       }
 
       const { bv, b, destroyed, level } = await this.readVillage(snap.movements);
+      // Köy ayakta ve savaş yok: kaynağı o seviyenin tam kaynağıdır, öğren (sonraki erken gönderimler için).
+      if (!destroyed && Number(b.underAttack) !== 1 && bv.resourceTotal > 0) this.learnLoot(bv.level, bv.resourceTotal);
 
       // Son saldırının sonucunu değerlendir. Kayıt sadece bu güvenlik kontrolü için tutulur ve yalnızca
       // yakın zamanda bu sekmeden gönderilmiş, oyundaki köy seviyesiyle uyumlu bir saldırıysa dikkate alınır.
@@ -712,6 +717,9 @@
         evaluated: false,
         units: sent,
         expectedLosses: plan.expectedLosses,
+        rebuildAt: destroyed ? bv.cooldownEnd : null, // köyün kurulacağı an: o andan sonra gerçek kaynak okunur
+        lootUsed: ships.loot,
+        lootSeen: !destroyed, // köy ayaktaydı: kaynak zaten oyundan okundu
       });
       this.save();
       this.log('Saldırı gönderildi → ' + desc);
@@ -891,6 +899,53 @@
         this.save();
       }
       return this.sendTacticPlunder(snap, bv, null);
+    }
+
+    // Köyün gerçek kaynağını öğren (bkz. IB.recordVillageLoot). Değer değiştiyse günlüğe yazılır.
+    learnLoot(level, loot) {
+      const known = IB.learnedLoot(level);
+      if (known && known.loot === loot) {
+        IB.recordVillageLoot(level, loot);
+        return;
+      }
+      const before = IB.recordVillageLoot(level, loot);
+      this.log(
+        `Seviye ${level} köyünün gerçek kaynağı oyundan okundu: ${loot}` +
+          (before !== null ? ` (önce öğrenilen: ${before}).` : ` (tablodaki: ${IB.villageLoot(level)}).`) +
+          ' Bu seviyeye sonraki erken gönderimlerde gemi bu değere göre hesaplanır.'
+      );
+    }
+
+    // Erken gönderimden sonra: köy kurulup askerler varınca (savaş sürerken kaynak henüz alınmamıştır) köy okunur ve o
+    // seviyenin gerçek kaynağı öğrenilir. Saldırı başına bir kez (en fazla 3 deneme); savaş çoktan kazanılmışsa (köy yıkık)
+    // o seferlik kaçırılır.
+    async observeLoot(snap) {
+      const la = this.st.lastAttack;
+      if (!la || la.lootSeen || la.evaluated || !la.rebuildAt || IB.now() < la.rebuildAt + 5) return;
+      la.lootTries = (la.lootTries || 0) + 1;
+      if (la.lootTries > 3) {
+        la.lootSeen = true;
+        this.save();
+        return;
+      }
+      let v;
+      try {
+        v = await this.readVillage(snap.movements);
+      } catch (e) {
+        if (!(e instanceof GameError) || e.kind === 'paused') throw e;
+        this.save();
+        return;
+      }
+      if (v.bv.level < la.level) {
+        this.save(); // köy henüz kurulmamış: sonraki uyanışta tekrar bakılır
+        return;
+      }
+      la.lootSeen = true;
+      this.save();
+      if (v.destroyed || v.bv.level !== la.level || !(v.bv.resourceTotal > 0)) return; // savaş bitmiş: bu sefer kaçtı
+      if (v.bv.resourceTotal !== la.lootUsed)
+        this.log(`Seviye ${la.level}: gemiler ${la.lootUsed} kaynağa göre gitti, köyde gerçekte ${v.bv.resourceTotal} var.`, v.bv.resourceTotal > la.lootUsed ? 'warn' : 'info');
+      this.learnLoot(la.level, v.bv.resourceTotal);
     }
 
     // Ana saldırının askerleri dönüş yolundaysa (savaş olmuş, hareket listesi sağ kalanları gösterir) kaybı ölç, sakla ve

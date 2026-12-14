@@ -34,7 +34,7 @@
       * { box-sizing: border-box; }
       .bar { font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color:#1d1d1d; background:#ffffff;
         border:1px solid #a58552; border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,.35); padding:5px 10px;
-        display:flex; flex-wrap:wrap; align-items:center; column-gap:10px; row-gap:3px; cursor:pointer; user-select:none; width:370px; }
+        display:flex; flex-wrap:wrap; align-items:center; column-gap:10px; row-gap:3px; cursor:pointer; user-select:none; width:450px; }
       .all { display:flex; align-items:center; gap:3px; font-size:11px; cursor:pointer; white-space:nowrap; }
       .all.off { color:#b3392f; font-weight:600; }
       b { color:#1d1d1d; flex:1; white-space:nowrap; }
@@ -46,13 +46,32 @@
       button { font:inherit; font-size:11px; padding:1px 7px; border-radius:4px; border:1px solid #6b4c22; background:#ffffff;
         color:#1d1d1d; cursor:pointer; white-space:nowrap; }
       button.ok { color:#1e7d32; border-color:#1e7d32; } button.fail { color:#b3392f; border-color:#b3392f; }
+      .backup { order:10; flex:1 1 100%; display:none; cursor:default; border-top:1px solid #e2d3b8; padding-top:5px; margin-top:2px;
+        font-size:11px; color:#444444; user-select:text; }
+      .backup.open { display:block; }
+      .backup .row { display:flex; gap:6px; margin:4px 0; }
+      .backup .msg { color:#1d1d1d; font-weight:600; } .backup .msg.ok { color:#1e7d32; } .backup .msg.fail { color:#b3392f; }
     </style>
     <div class="bar" id="bar" title="Bütün bot panellerini gizle / göster (botlar çalışmaya devam eder)">
       <b>Ikariam Bot</b><span class="bots" id="bots"></span>
       <label class="all" id="allLbl" title="Kapatınca bütün botlar duraklar. Açınca sadece bu düğmenin duraklattığı botlar devam eder; zaten kapalı olan bot kapalı kalır. Hiçbir kayıt silinmez."><input type="checkbox" id="all"> <span id="allTxt">Tümü açık</span></label>
       <button id="refresh" title="Açık olan bütün botlar planladıkları bekleme süresini beklemeden şimdi oyundan okuyup kontrol eder (her paneldeki 🔄 Şimdi düğmesinin hepsi birden). Kapalı botlara dokunulmaz.">🔄 Şimdi</button>
       <button id="copy" title="Bütün botların günlüklerini, durumlarını ve ayarlarını tek metin olarak panoya kopyalar (sorun bildirmek için). Oturum anahtarı eklenmez.">📋 Günlük</button>
+      <button id="bk" title="Bütün bot ayarlarını ve kayıtlarını dosyaya yedekle ya da yedekten geri yükle (yeni bilgisayara taşımak için)">💾 Yedek</button>
       <span class="arrow" id="arrow"></span>
+      <div class="backup" id="backup">
+        Yeni bilgisayara taşımak için: burada <b>Dosyaya indir</b>, dosyayı yeni bilgisayara götür, orada aynı dünyada
+        oyunu açıp <b>Dosyadan yükle</b>. Bütün botların ayarları, sıraları, rotasyonları, barbar tablosu ve günlükleri
+        taşınır. Yüklenince oradaki eski bot kayıtlarının yerine geçer ve bütün botlar <b>duraklatılmış</b> gelir: eski
+        bilgisayarda botları kapat, sonra yeni bilgisayarda çubuktaki <b>Tümü</b> tikini aç. Her dünya (sunucu) için ayrı
+        yedek alınır. Eklenti penceresinde kaldırdığın modüller taşınmaz, orada yeniden seç.
+        <div class="row">
+          <button id="bkSave">⬇ Dosyaya indir</button>
+          <button id="bkLoad">⬆ Dosyadan yükle</button>
+          <input type="file" id="bkFile" accept=".json,application/json" style="display:none">
+        </div>
+        <div class="msg" id="bkMsg"></div>
+      </div>
     </div>`;
   const $ = (id) => root.getElementById(id);
 
@@ -221,6 +240,112 @@
       b.className = '';
       b.textContent = '📋 Günlük';
     }, 4000);
+  });
+
+  // ---------- Yedekle / geri yükle ("💾 Yedek") ----------
+  // Bot kayıtları bu oyun sayfasının localStorage'ında durur (dünya başına, tarayıcıya özel); yeni bilgisayara
+  // geçerken bunlar dosyaya yazılıp orada geri yüklenir. Kilitler, "şimdi kontrol et" istekleri ve oyuncunun son
+  // dokunuşu o anlık şeylerdir, taşınmaz. Geri yükleme o sayfadaki bot kayıtlarını tamamen değiştirir ve iki
+  // bilgisayar aynı anda aynı hesapta çalışmasın diye bütün botları "Tümü" düğmesiyle duraklatılmış bırakır.
+  const BACKUP_TAG = 'ikabot-yedek';
+  const transientKey = (k) => /\.lock$/.test(k) || k.startsWith('ikabot.refresh.') || k === 'ikabot.player';
+  const botKeys = () => {
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('ikabot.') && !transientKey(k)) out.push(k);
+    }
+    return out.sort();
+  };
+  const bkMsg = (text, cls) => {
+    $('bkMsg').textContent = text;
+    $('bkMsg').className = 'msg' + (cls ? ' ' + cls : '');
+  };
+  const pad = (n) => String(n).padStart(2, '0');
+
+  function saveBackup() {
+    const data = {};
+    for (const k of botKeys()) data[k] = localStorage.getItem(k);
+    const d = new Date();
+    const file = {
+      app: BACKUP_TAG,
+      v: 1,
+      host: location.host,
+      time: d.toISOString(),
+      version: (window.IkaBotLoader || {}).version || null,
+      data,
+    };
+    const text = JSON.stringify(file);
+    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+    const name = `ikabot-yedek-${location.host.split('.')[0].replace(/[^\w-]/g, '-')}-${stamp}.json`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    bkMsg(`✓ ${name} indirildi (${Object.keys(data).length} kayıt, ${Math.ceil(text.length / 1024)} KB).`, 'ok');
+  }
+
+  async function loadBackup(f) {
+    let file;
+    try {
+      file = JSON.parse(await f.text());
+    } catch (e) {
+      return bkMsg('✕ Dosya okunamadı: bot yedeği değil ya da bozuk.', 'fail');
+    }
+    const data = file && file.app === BACKUP_TAG && file.data && typeof file.data === 'object' ? file.data : null;
+    const keys = data ? Object.keys(data).filter((k) => k.startsWith('ikabot.') && typeof data[k] === 'string' && !transientKey(k)) : [];
+    if (!keys.length) return bkMsg('✕ Bu dosya bot yedeği değil ya da içinde kayıt yok.', 'fail');
+    const when = file.time ? new Date(file.time).toLocaleString('tr-TR') : '?';
+    let ask = `${when} tarihli yedekte ${keys.length} kayıt var (${file.host || '?'}).\n\n` +
+      'Bu sayfadaki bütün bot ayarları ve kayıtları silinip yedektekilerle değiştirilecek. Bütün botlar duraklatılmış ' +
+      'gelecek; eski bilgisayarda botları kapattıktan sonra çubuktaki "Tümü" tikini aç.\n\n' +
+      'Başka oyun sekmesi açıksa önce onları kapat. Devam edilsin mi?';
+    if (file.host && file.host !== location.host) {
+      ask = `DİKKAT: Bu yedek başka bir dünyanın (${file.host}), burası ${location.host}. Şehirler ve köyler ` +
+        'uyuşmaz; yanlış dünyayı seçmiş olabilirsin.\n\n' + ask;
+    }
+    if (!window.confirm(ask)) return bkMsg('Geri yükleme iptal edildi.');
+    try {
+      // Önce bu sekmede bütün botlar durur (diğer sekmeler de duraklatmayı anında görür), sonra kayıtlar değişir.
+      for (const b of IB.BOTS) IB.setPaused(b, true);
+      for (const k of botKeys()) localStorage.removeItem(k);
+      for (const k of keys) localStorage.setItem(k, data[k]);
+      // Yedekte çalışan botlar "Tümü" listesine yazılır: Tümü tikini açınca tam onlar devam eder.
+      let list = null;
+      try {
+        list = JSON.parse(data[ALL_KEY] || 'null');
+      } catch (e) {}
+      const running = IB.BOTS.filter((b) => data['ikabot.paused.' + b] !== '1');
+      localStorage.setItem(ALL_KEY, JSON.stringify(Array.isArray(list) ? [...new Set([...list, ...running])] : running));
+      for (const b of IB.BOTS) localStorage.setItem('ikabot.paused.' + b, '1');
+    } catch (e) {
+      return bkMsg('✕ Yazılamadı: ' + e.message + ' (sayfayı yenileyip tekrar dene).', 'fail');
+    }
+    bkMsg('✓ Geri yüklendi, sayfa yenileniyor…', 'ok');
+    setTimeout(() => location.reload(), 800);
+  }
+
+  $('backup').addEventListener('click', (e) => e.stopPropagation()); // çubuğa tıklama sayılmasın
+  $('bk').addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('backup').classList.toggle('open');
+    schedule();
+  });
+  $('bkSave').addEventListener('click', () => {
+    try {
+      saveBackup();
+    } catch (e) {
+      bkMsg('✕ Yedek alınamadı: ' + e.message, 'fail');
+    }
+  });
+  $('bkLoad').addEventListener('click', () => $('bkFile').click());
+  $('bkFile').addEventListener('change', () => {
+    const f = $('bkFile').files[0];
+    $('bkFile').value = '';
+    if (f) loadBackup(f);
   });
 
   // ---------- Panel yerleşimi ----------

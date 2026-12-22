@@ -117,3 +117,11 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   isteği): stok + yoldaki < 12 saatlik tüketim → 24 saatlik tüketim, 500'lük gemilere yukarı yuvarlanarak gönderilir; kaynak
   kendi 12 saatini tutar. Tek kaynak şehir seçimi benim tasarım kararım. Doğrulanmamış: `wineSpendings`'in gerçek tüketim
   (şarap presi indirimi dahil) olduğu, hareket listesindeki üzüm sınıfı. Sorun çıkarsa Günlük dökümünü ve `ikabot.uzum.log`'u iste.
+- **Taverna optimum şarap canlıda henüz doğrulanmadı** (`tavernCheck` in `src/uzum.js`, `townHallOf`/`G.tavern`/`G.setTavern`
+  in `src/game.js`; ayar `tavern` in `ikabot.uzum.v1`, teşhis `ikabot.uzum.tavernDump`). Kural (kullanıcı isteği): belediyede
+  yer varsa (nüfus < en fazla) en yüksek seviye; doluysa net memnuniyeti >= 0 tutan en düşük seviye. Belediye değerleri
+  `G.city`'nin zaten açtığı townHall şablonundan, `js_TownHall…` alan adları desenle aranarak okunuyor (tahmin:
+  OccupiedSpace, MaxInhabitants, HappinessLargeValue, WineBoniServeBonusValue). Taverna formu: function'da "wine" geçen
+  (tahmin assignWinePerTick) ya da `amount` alanlı form, select'in seçenek sırası = seviye. Seviye başına katkı
+  katkı/seviye'den ölçülür (yoksa 60, doğrusal varsayım). Güvenlik: okunamayan değerde dokunmaz, katkı okunamazsa düşürmez.
+  Sorun çıkarsa Günlük dökümündeki `ikabot.uzum.tavernDump`'ı iste.

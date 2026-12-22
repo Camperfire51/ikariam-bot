@@ -3,6 +3,9 @@
 // yetmiyorsa kaynak şehirden 24 saatlik tüketim kadar üzüm gönderilir; miktar gemiler tam dolacak şekilde (500'lük)
 // yukarı yuvarlanır. Kaynak şehir kendi 12 saatlik üzümünü elinde tutar, ondan fazlasını vermez.
 // Başlat/Durdur yok: paneldeki Açık tiki açık olduğu sürece bot çalışır; hata olsa da durmaz, tekrar dener.
+// Taverna (kullanıcı isteği, "Tavernaları ayarla" tiki, varsayılan açık): seçili şehirlerde ve kaynak şehirde belediyede
+// büyümeye yer varsa şarap en yüksek seviyede (%100, en yüksek memnuniyet); belediye doluysa vatandaş kaybettirmeyecek
+// (net memnuniyet >= 0) en düşük seviyede verilir. Bkz. tavernCheck. Canlıda doğrulanmadı.
 (() => {
   const IB = window.IkaBot;
   const G = IB.makeGame('uzum');
@@ -14,6 +17,9 @@
   const LOW_HOURS = 12; // bundan az saate yetiyorsa gönderilir
   const SEND_HOURS = 24; // bu kadar saatlik tüketim gönderilir
   const DEFAULT_CAPACITY = 500;
+  const TAVERN_DUMP_KEY = 'ikabot.uzum.tavernDump';
+  const SERVE_PER_LEVEL = 60; // şarap seviyesi başına memnuniyet (oyundan ölçülemezse varsayılan)
+  const TAVERN_REREAD_MS = 6 * 3600 * 1000; // taverna ekranı en geç bu kadar sürede bir yeniden okunur
 
   const listeners = new Set();
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) {} });
@@ -55,6 +61,10 @@
     sourceId: null, // üzümün gönderildiği şehir
     sourceName: '',
     cities: [], // { cityId, cityName } — üzümü kontrol edilen şehirler
+    tavern: true, // tavernaların şarap seviyesi ayarlansın mı
+    tavernStatus: {}, // cityId -> taverna durum metni
+    tav: {}, // cityId -> { current, count, serveBonus, perLevel, at } — son okunan taverna (bellekte)
+    srcTavernAt: 0, // kaynak şehrin tavernasına bir sonraki bakış (ms)
     passive: false,
     status: 'Başlıyor…',
     cityStatus: {}, // cityId -> metin
@@ -75,12 +85,13 @@
       this.cities = d && Array.isArray(d.cities) ? d.cities : [];
       this.sourceId = d && d.sourceId ? Number(d.sourceId) : null;
       this.sourceName = (d && d.sourceName) || '';
+      this.tavern = !(d && d.tavern === false);
       emit();
     },
     save() {
       if (this.passive) return;
       try {
-        localStorage.setItem(KEY, JSON.stringify({ sourceId: this.sourceId, sourceName: this.sourceName, cities: this.cities }));
+        localStorage.setItem(KEY, JSON.stringify({ sourceId: this.sourceId, sourceName: this.sourceName, cities: this.cities, tavern: this.tavern }));
       } catch (e) {}
       emit();
     },
@@ -98,8 +109,20 @@
       } else {
         this.cities = this.cities.filter((c) => c.cityId !== cityId);
         delete this.cityStatus[cityId];
+        delete this.tavernStatus[cityId];
         delete this._err[cityId];
       }
+      this.save();
+      this.wake();
+    },
+    // Taverna ayarını açar/kapar. Kapatınca tavernalara dokunulmaz (o anki seviyeleri kalır).
+    setTavern(on) {
+      if (this.passive || on === this.tavern) return;
+      this.tavern = on;
+      this.tavernStatus = {};
+      this.srcTavernAt = 0;
+      for (const c of this.cities) this.nextAt[c.cityId] = 0;
+      log(on ? 'Taverna ayarı açıldı: belediyede yer varsa şarap %100, doluysa vatandaş kaybettirmeyecek en az şarap.' : 'Taverna ayarı kapatıldı; tavernalara dokunulmayacak.');
       this.save();
       this.wake();
     },
@@ -108,6 +131,7 @@
       if (this.passive) return;
       this.sourceId = cityId || null;
       this.sourceName = cityId ? cityName : '';
+      this.srcTavernAt = 0;
       if (cityId && this.has(cityId)) {
         this.cities = this.cities.filter((c) => c.cityId !== cityId);
         delete this.cityStatus[cityId];
@@ -159,6 +183,123 @@
       log('Sorun giderildi, devam ediliyor.');
     },
 
+    // ---------- Taverna ----------
+    // Optimum şarap (kullanıcı isteği): belediyede büyümeye yer varsa (nüfus < en fazla nüfus) en yüksek seviye;
+    // doluysa net memnuniyeti 0'ın altına düşürmeyecek en düşük seviye. Şarapsız memnuniyet = memnuniyet − şarap
+    // servisinin katkısı; seviye başına katkı oyundan ölçülür (katkı / seviye), ölçülemezse 60. Şarap servisinin katkısı
+    // belediyeden okunamadıysa seviye sadece artırılır, hiç düşürülmez (yanlış hesapla vatandaş kaybetmemek için).
+    // Nüfus/memnuniyet okunamazsa tavernaya dokunulmaz. Yeni üzüm durumunu (seviye değiştiyse) döndürür, yoksa null.
+    setTavernStatus(cityId, text) {
+      this.tavernStatus[cityId] = text;
+      emit();
+    },
+    tavernDump(label, th, tavDump, note) {
+      const out = [
+        `${new Date().toLocaleString('tr-TR')} — ${label}${note ? ' — ' + note : ''}`,
+        th ? `belediye: nüfus ${th.occupied}, en fazla ${th.max}, memnuniyet ${th.satisfaction}, şarap katkısı ${th.serveBonus}; alanlar ${JSON.stringify(th.keys)}` : '',
+        th ? `belediye ham: ${th.raw || '(TownHall alanı yok)'}` : '',
+        tavDump ? `taverna:\n${tavDump}` : '',
+      ];
+      try {
+        localStorage.setItem(TAVERN_DUMP_KEY, out.filter(Boolean).join('\n').slice(0, 15000));
+      } catch (e) {}
+    },
+    async tavernCheck(cityId, label, city) {
+      if (!this.tavern) {
+        delete this.tavernStatus[cityId];
+        return null;
+      }
+      const pos = G.findBuilding(city, 'tavern');
+      if (!pos) {
+        this.setTavernStatus(cityId, `🍷 ${label}: taverna yok.`);
+        return null;
+      }
+      const th = city.townHall || {};
+      const has = (v) => v !== null && v !== undefined;
+      const say = (text, warn) => {
+        if (warn && this.tavernStatus[cityId] !== text) log(text, 'warn');
+        this.setTavernStatus(cityId, text);
+      };
+      if (!has(th.occupied) || !(th.max > 0)) {
+        this.tavernDump(label, th, null, 'nüfus okunamadı');
+        say(`🍷 ${label}: belediyeden nüfus okunamadı; taverna değiştirilmedi (Günlük dökümünü gönder).`, true);
+        return null;
+      }
+      const room = th.occupied < th.max;
+      if (!room && !has(th.satisfaction)) {
+        this.tavernDump(label, th, null, 'memnuniyet okunamadı');
+        say(`🍷 ${label}: belediyeden memnuniyet okunamadı; taverna değiştirilmedi (Günlük dökümünü gönder).`, true);
+        return null;
+      }
+
+      // Tavernanın şu anki seviyesi: son okunan değer hâlâ geçerliyse (şarap katkısı değişmediyse) ekran açılmaz.
+      const c = this.tav[cityId];
+      let tav = null;
+      const readTavern = async () => {
+        try {
+          tav = await G.tavern(cityId, pos.index);
+        } catch (e) {
+          if (e instanceof GameError && e.kind === 'noform') {
+            this.tavernDump(label, th, e.dump, e.message);
+            say(`🍷 ${label}: ${e.message.replace(/\.$/, '')}; taverna değiştirilmedi (Günlük dökümünü gönder).`, true);
+            return false;
+          }
+          throw e;
+        }
+        this.tavernDump(label, th, tav.dump);
+        return true;
+      };
+      const fresh = c && c.count && Date.now() - c.at < TAVERN_REREAD_MS && c.serveBonus === th.serveBonus;
+      if (!fresh && !(await readTavern())) return null;
+      let cur = tav ? tav.current : c.current;
+      const count = tav ? tav.options.length : c.count;
+      const top = count - 1;
+      const perLevel = th.serveBonus > 0 && cur > 0 ? th.serveBonus / cur : (c && c.perLevel) || SERVE_PER_LEVEL;
+      this.tav[cityId] = { current: cur, count, serveBonus: th.serveBonus, perLevel, at: tav ? Date.now() : c.at };
+
+      const n = (x) => Number(x).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+      const sat = has(th.satisfaction) ? (th.satisfaction > 0 ? '+' : '') + n(th.satisfaction) : '?';
+      const people = `nüfus ${n(th.occupied)}/${n(th.max)}`;
+      let target;
+      let why;
+      if (room) {
+        target = top;
+        why = `belediyede yer var (${people}), en yüksek memnuniyet`;
+      } else {
+        const serve = has(th.serveBonus) ? th.serveBonus : perLevel * cur;
+        const base = th.satisfaction - serve; // şarapsız memnuniyet
+        target = Math.min(top, Math.max(0, Math.ceil(-base / perLevel - 1e-9)));
+        why = `belediye dolu (${people}, memnuniyet ${sat}), vatandaş kaybettirmeyecek en az şarap`;
+        if (target < cur && !has(th.serveBonus)) {
+          target = cur;
+          why = `belediye dolu (${people}, memnuniyet ${sat}); şarabın memnuniyete katkısı belediyede görünmediği için seviye düşürülmedi`;
+        }
+      }
+      const same = () => this.setTavernStatus(cityId, `🍷 ${label}: taverna seviye ${cur}/${top} — ${why}.`);
+      if (target === cur) return same(), null;
+
+      // Değiştirmeden önce form taze okunur (seviye elle değiştirilmiş olabilir).
+      if (!tav) {
+        if (!(await readTavern())) return null;
+        cur = tav.current;
+        this.tav[cityId].current = cur;
+        if (target === cur) return same(), null;
+      }
+      const before = tav.wine;
+      const res = await G.setTavern(cityId, tav, target);
+      if (res.errors.length) {
+        say(`🍷 ${label}: taverna seviyesi değiştirilemedi, oyun reddetti (${res.errors.join(' / ')}).`, true);
+        return null;
+      }
+      const w = res.wine;
+      const wineText = before && w ? ` Saatte ${n(before.spendPerHour)} → ${n(w.spendPerHour)} üzüm.` : '';
+      log(`${label}: taverna seviye ${cur} → ${target}/${top} (${why}).${wineText}`);
+      // Yeni katkı belediyeden okunana kadar taverna bir sonraki bakışta yeniden açılır (değişiklik doğrulanır).
+      this.tav[cityId] = { current: target, count, serveBonus: undefined, perLevel, at: Date.now() };
+      this.setTavernStatus(cityId, `🍷 ${label}: taverna seviye ${cur} → ${target}/${top} yapıldı — ${why}.`);
+      return w || null;
+    },
+
     // Bir şehrin üzümüne bakar, gerekiyorsa üzüm gönderir. Kaç saniye sonra tekrar bakılacağını döndürür.
     async processCity(cityId) {
       const c = this.cities.find((x) => x.cityId === cityId);
@@ -176,7 +317,10 @@
 
       // Şehrin kendi üzümü ve saatlik tüketimi (meyhane tüketimi − şehrin kendi üzüm üretimi).
       const city = await G.city(cityId);
-      const w = city.wine;
+      let w = city.wine;
+      // Taverna seviyesi önce ayarlanır; değiştiyse üzüm hesabı yeni tüketimle yapılır.
+      const after = await this.tavernCheck(cityId, label, city);
+      if (after && w) w = { ...w, spendPerHour: after.spendPerHour, amount: after.amount };
       if (!w) throw new GameError(`${label}: üzüm bilgisi okunamadı.`, 'session');
       const perHour = w.spendPerHour - w.producePerHour;
       if (perHour <= 0) {
@@ -332,10 +476,35 @@
               waitSec = Math.min(21600, Math.max(2, Number(waitSec) || 60));
               this.nextAt[cityId] = Date.now() + waitSec * 1000;
             }
+            // Kaynak şehrin tavernası (üzümü kontrol edilmez, sadece taverna ayarı).
+            if (this.tavern && this.sourceId && !IB.isPaused('uzum') && this.srcTavernAt <= Date.now()) {
+              const id = this.sourceId;
+              try {
+                this.current = id;
+                emit();
+                const city = await G.city(id);
+                await this.tavernCheck(id, this.sourceName, city);
+                this.srcTavernAt = Date.now() + IB.rand(1800, 2700) * 1000;
+                if (this._srcErr) {
+                  this._srcErr = null;
+                  log(`${this.sourceName} tavernası: sorun giderildi.`);
+                }
+              } catch (e) {
+                if (!(e instanceof GameError && e.kind === 'paused')) {
+                  if (!(e instanceof GameError)) console.error(e);
+                  const msg = (e && e.message) || String(e);
+                  if (this._srcErr !== msg) log(`${this.sourceName} tavernası: hata: ${msg} — 10 dk sonra tekrar denenecek.`, 'warn');
+                  this._srcErr = msg;
+                  this.setTavernStatus(id, `🍷 ${this.sourceName}: hata: ${msg} — tekrar denenecek.`);
+                  this.srcTavernAt = Date.now() + 600000;
+                }
+              }
+            }
             this.current = null;
             emit();
 
             const nexts = this.cities.map((x) => this.nextAt[x.cityId] || 0);
+            if (this.tavern && this.sourceId) nexts.push(this.srcTavernAt);
             const waitMs = nexts.length ? Math.min(...nexts) - Date.now() : 60000;
             await this.sleep(Math.min(60000, Math.max(1000, waitMs)));
           } catch (e) {
@@ -366,6 +535,8 @@
     const ids = U.cities.map((c) => c.cityId);
     if (!ids.length) return;
     for (const id of ids) U.nextAt[id] = 0;
+    U.srcTavernAt = 0;
+    for (const id of Object.keys(U.tav)) U.tav[id].at = 0; // taverna ekranları da taze okunsun
     log('Şimdi kontrol et istendi: bütün şehirler beklemeden oyundan okunuyor.');
     U.wake();
   });

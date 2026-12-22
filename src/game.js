@@ -106,6 +106,7 @@
       const endUpgradeTime = Number(bg.endUpgradeTime) || 0;
       return {
         wine: wineOf(r, cityId),
+        townHall: townHallOf(r),
         id: Number(bg.id),
         name: bg.name,
         isCapital: !!bg.isCapital,
@@ -136,6 +137,112 @@
         producePerHour: Number(h.producedTradegood) === 1 ? (Number(h.tradegoodProduction) || 0) * 3600 : 0,
       };
     }
+
+    // Belediye ekranının (view=townHall) şablon verisinden nüfus ve memnuniyet. Oyun değerleri js_TownHall… kimlikli
+    // alanlarla gönderir; adlar tam bilinmediği için desenle aranır. Okunamayan değer null (bot o durumda tavernaya
+    // dokunmaz). occupied = şehirdeki nüfus (konut alanının dolu kısmı), max = en fazla nüfus, satisfaction = net
+    // memnuniyet (eksiye düşerse vatandaş gider), serveBonus = şarap servisinin memnuniyete katkısı.
+    // Canlıda doğrulanmadı: hangi alanların bulunduğu ikabot.uzum.tavernDump'a yazılır.
+    function townHallOf(r) {
+      const t = r.template || {};
+      const keys = Object.keys(t);
+      const text = (k) => {
+        const v = t[k];
+        const s = v && typeof v === 'object' ? (v.text !== undefined ? v.text : v.value) : v;
+        return s === undefined || s === null ? null : IB.stripTags(String(s));
+      };
+      const num = (k) => {
+        const s = k ? text(k) : null;
+        if (s === null || !/\d/.test(s)) return null;
+        // "1.234" binlik ayraçlı tam sayı, "12,5" / "3.25" ondalık (ayraçtan sonra 1-2 hane).
+        const c = s.replace(/[−–]/g, '-').replace(/[^\d.,+-]/g, '');
+        const neg = /^-/.test(c);
+        const dec = c.match(/[.,](\d{1,2})$/);
+        const whole = IB.parseGameInt((dec ? c.slice(0, dec.index) : c).replace(/^[+-]/, ''));
+        const abs = whole + (dec ? Number(dec[1]) / Math.pow(10, dec[1].length) : 0);
+        return neg ? -abs : abs;
+      };
+      const find = (...res) => {
+        for (const re of res) {
+          const k = keys.find((x) => re.test(x));
+          if (k) return k;
+        }
+        return null;
+      };
+      const k = {
+        occupied: find(/OccupiedSpace/i, /TownHallPopulation(?!Growth)/i),
+        max: find(/MaxInhabitants/i, /MaxPopulation/i, /HousingSpace/i),
+        satisfaction: find(/HappinessLargeValue/i, /^js_TownHallHappiness(?!.*(Boni|Bonus|Malus)).*Value$/i),
+        serveBonus: find(/WineBoniServeBonusValue/i, /Serve(d)?BonusValue/i, /Wine.*Serve.*Value/i),
+      };
+      const h = r.header || {};
+      let occupied = num(k.occupied);
+      if (occupied === null && h.currentResources && h.currentResources.population !== undefined)
+        occupied = Math.floor(Number(h.currentResources.population)) || null;
+      return {
+        occupied,
+        max: num(k.max),
+        satisfaction: num(k.satisfaction),
+        serveBonus: num(k.serveBonus),
+        keys: k,
+        // Teşhis için: belediye alanlarının adları ve değerleri (kısaltılmış).
+        raw: keys
+          .filter((x) => /TownHall/i.test(x))
+          .map((x) => `${x}=${String(text(x)).slice(0, 30)}`)
+          .join(', ')
+          .slice(0, 3000),
+      };
+    }
+
+    // Taverna ekranı (view=tavern): şarap servis formu. Form oyunun kendisinden okunur (function alanında "wine"
+    // geçen ya da "amount" alanı olan form). Seçenekler (select) sırayla seviyelerdir: 0. seçenek şarap yok, son
+    // seçenek tavernanın en yüksek seviyesi (%100). Dönüş: { fields, field, options: [{ value, text }], current
+    // (seçili seçeneğin sırası), wine, dump }. Form bulunamazsa 'noform' hatası; dump'ta ekranın formları yazar.
+    // Canlıda doğrulanmadı.
+    G.tavern = async (cityId, position) => {
+      const r = await request({ view: 'tavern', cityId, position, backgroundView: 'city', currentCityId: cityId, templateView: 'tavern' });
+      const doc = IB.parseHtml(r.html);
+      const forms = [...doc.querySelectorAll('form')];
+      const parsed = IB.readForms(r.html);
+      const describe = () =>
+        forms
+          .map((f, i) => {
+            const sels = [...f.querySelectorAll('select')].map(
+              (s) => `select ${s.name}: ${[...s.options].map((o) => `${o.value}${o.selected ? '*' : ''}=${IB.stripTags(o.textContent)}`).join(' | ')}`
+            );
+            return `form ${i} ${JSON.stringify(parsed[i].fields)} ${sels.join(' ; ')}`;
+          })
+          .join('\n')
+          .slice(0, 6000) || `form yok; metin: ${IB.stripTags(r.html).slice(0, 600)}`;
+      if (Number(r.background.id) !== Number(cityId)) throw new GameError('Taverna ekranı başka şehirden açıldı; dokunulmadı.', 'noform');
+      let idx = forms.findIndex((f, i) => /wine/i.test(parsed[i].fields.function || ''));
+      if (idx < 0) idx = forms.findIndex((f) => f.querySelector('[name="amount"]'));
+      if (idx < 0) {
+        const e = new GameError('Taverna ekranında şarap formu bulunamadı' + formFailReason(r), 'noform');
+        e.dump = describe();
+        throw e;
+      }
+      const f = forms[idx];
+      const sel = f.querySelector('select[name="amount"]') || f.querySelector('select');
+      if (!sel || sel.options.length < 1) {
+        const e = new GameError('Taverna formunda şarap seviyesi listesi bulunamadı.', 'noform');
+        e.dump = describe();
+        throw e;
+      }
+      const options = [...sel.options].map((o) => ({ value: o.value, text: IB.stripTags(o.textContent) }));
+      const current = Math.max(0, [...sel.options].findIndex((o) => o.selected));
+      return { fields: parsed[idx].fields, field: sel.name, options, current, wine: wineOf(r, cityId), dump: describe() };
+    };
+
+    // Tavernanın şarap seviyesini değiştirir (oyunun formu, sadece seviye alanı değişir). index = seçeneğin sırası.
+    G.setTavern = async (cityId, tav, index) => {
+      const opt = tav.options[index];
+      if (!opt) throw new GameError(`Taverna seviyesi ${index} listede yok.`, 'game');
+      const fields = { ...tav.fields, [tav.field]: opt.value };
+      Object.assign(fields, { backgroundView: 'city', currentCityId: cityId, templateView: 'tavern' });
+      const r = await request(fields, { post: true });
+      return { errors: r.errors, successes: r.successes, wine: wineOf(r, cityId) };
+    };
 
     // Bu şehre yolda olan (henüz varmamış) kendi nakliyatlarımızdaki toplam üzüm. Hareketin "resources"
     // listesinde üzüm "resource_icon wine" sınıfıyla gelir.

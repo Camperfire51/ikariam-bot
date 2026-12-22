@@ -184,7 +184,7 @@
     }
     // Sohbete yapıştırılınca kesilmesin diye kısa tutulur (~40 KB): önce deney ekranı ve deney günlüğü (en çok
     // sorun çıkan yer), sonra diğer günlüklerin son kayıtları, en son ayarlar (her biri kısaltılmış).
-    const rank = (k) => (k === 'ikabot.deney.academyDump' ? 0 : k === 'ikabot.deney.log' ? 1 : /\.log$/.test(k) ? 2 : 3);
+    const rank = (k) => (k === 'ikabot.deney.academyDump' || k === 'ikabot.uzum.tavernDump' ? 0 : k === 'ikabot.deney.log' ? 1 : /\.log$/.test(k) ? 2 : 3);
     keys.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
     for (const k of keys) {
       const v = localStorage.getItem(k) || '';

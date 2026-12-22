@@ -50,7 +50,10 @@
     <div class="body">
       <div class="status" id="status"></div>
       <div class="row"><label for="source">Üzüm buradan gider:</label><select id="source"></select></div>
-      <div class="note">Açık tiki açıkken seçili şehirlerin üzümüne düzenli bakılır. Şehirdeki üzüm (yoldaki dahil) 12 saatlik tüketime yetmiyorsa kaynak şehirden 24 saatlik tüketim kadar üzüm gönderilir; miktar gemiler tam dolacak şekilde (500'lük) yukarı yuvarlanır. Kaynak şehir kendi 12 saatlik üzümünü elinde tutar. Seçimler istenen an değiştirilebilir.</div>
+      <div id="srcTavern"></div>
+      <label class="row" style="cursor:pointer"><input type="checkbox" id="tavern"> <b>Tavernaları ayarla</b> (seçili şehirler ve kaynak şehir)</label>
+      <div class="note">Açık tiki açıkken seçili şehirlerin üzümüne düzenli bakılır. Şehirdeki üzüm (yoldaki dahil) 12 saatlik tüketime yetmiyorsa kaynak şehirden 24 saatlik tüketim kadar üzüm gönderilir; miktar gemiler tam dolacak şekilde (500'lük) yukarı yuvarlanır. Kaynak şehir kendi 12 saatlik üzümünü elinde tutar. Seçimler istenen an değiştirilebilir.
+Taverna: belediyede büyümeye yer varsa şarap en yüksek seviyede verilir (en yüksek memnuniyet); belediye doluysa vatandaş kaybettirmeyecek (memnuniyet eksiye düşmeyecek) en az şarap verilir.</div>
       <div class="cities" id="cities"></div>
       <div class="log" id="log"></div>
     </div>
@@ -77,6 +80,11 @@
     const id = Number(cb.dataset.city);
     const c = cities().find((x) => x.id === id);
     D.setCity(id, c ? c.name : String(id), cb.checked);
+    render();
+  });
+
+  $('tavern').addEventListener('change', () => {
+    D.setTavern($('tavern').checked);
     render();
   });
 
@@ -114,6 +122,17 @@
       $('source').dataset.html = srcHtml;
     }
     $('source').disabled = passive;
+    $('tavern').checked = D.tavern;
+    $('tavern').disabled = passive;
+    const tavLine = (id) => {
+      const t = D.tavern && D.tavernStatus[id];
+      return t ? IB.live.line(esc(t), t, 0) : '';
+    };
+    const srcHtmlT = D.sourceId ? tavLine(D.sourceId) : '';
+    if ($('srcTavern').dataset.html !== srcHtmlT) {
+      $('srcTavern').innerHTML = srcHtmlT;
+      $('srcTavern').dataset.html = srcHtmlT;
+    }
     $('status').textContent = passive ? 'Başka sekmede çalışıyor. Bu sekme sadece gösterir.' : D.status;
     $('status').classList.toggle('err', err);
 
@@ -123,7 +142,7 @@
       .map((c) => {
         const on = D.has(c.id);
         const cs = on && D.cityStatus[c.id] ? IB.live.line(esc(D.cityStatus[c.id]), D.cityStatus[c.id], D.nextAt[c.id]) : '';
-        return `<div class="city"><label><input type="checkbox" data-city="${c.id}" ${on ? 'checked' : ''} ${passive ? 'disabled' : ''}>${esc(c.label)}</label>${cs}</div>`;
+        return `<div class="city"><label><input type="checkbox" data-city="${c.id}" ${on ? 'checked' : ''} ${passive ? 'disabled' : ''}>${esc(c.label)}</label>${cs}${on ? tavLine(c.id) : ''}</div>`;
       })
       .join('');
     if ($('cities').dataset.html !== html) {
@@ -154,7 +173,8 @@
 
   D.onChange(render);
   setInterval(render, 5000);
-  const cityLabel = (id) => (D.cities.find((c) => c.cityId === id) || {}).cityName || String(id);
+  const cityLabel = (id) =>
+    (D.cities.find((c) => c.cityId === id) || {}).cityName || (id === D.sourceId ? `${D.sourceName} (taverna)` : String(id));
   liveTick = IB.live.attach(root, () => ({
     paused: IB.isPaused('uzum'),
     passive: D.passive,

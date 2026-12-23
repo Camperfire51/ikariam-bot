@@ -120,7 +120,7 @@
           <button id="notifyBtn">Bildirimlere izin ver</button>
         </div>
         <div class="card wonders" id="wonders">
-          <div class="tbl-note"><b>Mucizeler (otomatik basma)</b>: örs (Hephaistos'un Demirhanesi) ve Poseidon, rotasyonların <b>en son turlarına</b> yetecek anda basılır. Bot rotasyonun son seviyesinin savaşının ne zaman biteceğini ölçülen tur sürelerinden hesaplar ve mucizenin süresi kadar önce basar (örn. rotasyon 24 sa, örs 20 sa: ilk 4 saat basılmaz, 4. saatte basılır, son 20 saati kapsar). Birden fazla tapınaklı şehir varsa süreleri toplanır, art arda basılır. Mucizenin süresi ilk basışta oyundan ölçülür (o zamana kadar 1 gün sayılır).</div>
+          <div class="tbl-note"><b>Mucizeler (otomatik basma)</b>: örs (Hephaistos'un Demirhanesi) ve Poseidon, rotasyonların <b>en son turlarına</b> yetecek anda basılır. Bot rotasyonun son seviyesinin savaşının ne zaman biteceğini ölçülen tur sürelerinden hesaplar ve mucizenin süresi kadar önce basar (örn. rotasyon 24 sa, örs 20 sa: ilk 4 saat basılmaz, 4. saatte basılır, son 20 saati kapsar). Mucize her basışta örs <b>1 gün</b>, Poseidon <b>4 saat</b> sürer. Her şehrin bekleme süresi (tekrar ne zaman basılabileceği) oyundan, tapınak sayacından okunur; birden fazla tapınaklı şehir varsa beklemesi biten şehirler art arda basılır. Altta: rotasyonun kalanının ne kadarı örslü, ne kadarı örssüz geçecek.</div>
           <label class="row" style="cursor:pointer"><input type="checkbox" id="wForge"> <b>⚒ Örsü otomatik bas</b></label>
           <div class="fs" id="wForgeMsg"></div>
           <label class="row" style="cursor:pointer"><input type="checkbox" id="wPos"> <b>🔱 Poseidon'u otomatik bas</b></label>
@@ -495,7 +495,7 @@
             (p.from
               ? p.forgeSec >= p.total
                 ? ' → bütün tabloya yetiyor.'
-                : ` → en son seviyeler için kullanılır: seviye ${p.from}-${p.to}.`
+                : ` → en son seviyeler için kullanılır: seviye ${p.from}-${p.to}; örslü ~${fmtLong(p.forgeSec)}, örssüz ~${fmtLong(p.total - p.forgeSec)}.`
               : '.'));
   }
 

@@ -85,8 +85,10 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   `cycleModel`, `Rotation.expectedEnd` in `src/rotation.js`; `G.activateWonder`, `G.isPoseidonIsland`, `templeState().ready/act`
   in `src/game.js`; tikler `ikabot.barbar.wonderAuto.v1`, varsayılan açık). Kullanıcı isteği: mucize barbar botuyla paralel
   hesaplansın, rotasyonun EN SON turlarına yetsin: son seviyenin savaşının tahmini bitişi E − mucize süresi anında basılır
-  (örn. 24 sa rotasyon, 20 sa örs → 4. saatte). Birden fazla rotasyonda en önce biten; birden fazla tapınaklı şehirde süreler
-  toplanıp art arda. Süre ilk basışta ölçülür (`forge.v1` → `dur`; o zamana kadar 1 gün, kullanıcının eski değeri).
+  (örn. 24 sa rotasyon, 20 sa örs → 4. saatte). Birden fazla rotasyonda en önce biten; birden fazla tapınaklı şehirde
+  art arda. Süre sabit (kullanıcı: örs her basışta 1 gün, Poseidon 4 saat; `WONDERS[].dur`), ölçülmez. Bekleme süresi
+  oyundan: tapınak sayaçları (`readyAt` in `wonderPlan`), basınca bekleme uzunluğu `forge.v1` → `cd`'ye. Açıklama
+  rotasyonun kalanının örslü/örssüz kısmını yazar (kullanıcı isteği).
   Tahminler: basma isteği action=CityScreen&function=activateWonder (ekranda bağlantı/form bulunursa o),
   basılabilirlik `js_WonderViewButton.buttonState === 'enabled'`, Poseidon harika numarası 7 (ad okunamazsa). Sorun çıkarsa
   Günlük dökümündeki `ikabot.barbar.forge.v1` (`actDump`, `pdump`, `plans`) iste.

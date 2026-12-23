@@ -293,6 +293,9 @@
     // Örs (Hephaistos'un Demirhanesi) adası mı: oyunda harika numarası 1; numara farklı gelirse adından tanınır.
     // Canlıda doğrulanmadı: barbar günlüğündeki "Örs taraması" satırı adaların harika adını/numarasını yazar.
     G.isForgeIsland = (isl) => isl.wonder === 1 || /heph|hef[ae]?i?st|demirhane|örs|forge|schmiede/i.test(isl.wonderName || '');
+    // Poseidon mucizesi adası mı: adından tanınır; ad okunamazsa oyunun harika numarası 7 sayılır (tahmin, canlıda
+    // doğrulanmadı; "Mucize taraması" günlük satırı adaların harika adını/numarasını yazar).
+    G.isPoseidonIsland = (isl) => (isl.wonderName ? /poseid|posid|ποσειδ/i.test(isl.wonderName) : isl.wonder === 7);
 
     // Tapınak ekranı (view=temple): mucizenin sayaçları. Mucize etkinken etkinliğin bitişi, sonra tekrar basılabileceği
     // an sayaç olarak gelir (oyunun countdown alanları, unix sn). Hangi sayacın hangisi olduğu alan adından anlaşılır;
@@ -331,7 +334,38 @@
         active = true;
         until = future[0].end;
       }
-      return { active, until: active ? until : null, ends, raw };
+      // Basılabilir mi: oyunun düğmesi "enabled" ise evet (buttonState yoksa null: bilinmiyor).
+      const ready = btn.buttonState ? String(btn.buttonState) === 'enabled' : null;
+      // Basma isteği: ekrandaki bağlantı/form içinde function=activateWonder aranır (bulunamazsa G.activateWonder
+      // oyunun bilinen isteğini kullanır).
+      let actReq = null;
+      const doc = IB.parseHtml(r.html || '');
+      for (const el of doc.querySelectorAll('[onclick*="activateWonder"], [href*="activateWonder"]')) {
+        const src = ((el.getAttribute('onclick') || '') + ' ' + (el.getAttribute('href') || '')).replace(/&amp;/g, '&');
+        const m = src.match(/\??([^'"\s]*function=activateWonder[^'"\s]*)/);
+        if (m) {
+          actReq = Object.fromEntries(new URLSearchParams(m[1].replace(/^[^?]*\?/, '')));
+          break;
+        }
+      }
+      if (!actReq) {
+        const f = IB.readForms(r.html || '').find((x) => /activateWonder/i.test(x.fields.function || ''));
+        if (f) actReq = { ...f.fields };
+      }
+      return { active, until: active ? until : null, ends, raw, ready, act: actReq };
+    };
+
+    // Mucizeyi basar (tapınak ekranındaki "etkinleştir" isteği). act: G.templeState'in bulduğu istek; yoksa oyunun bilinen
+    // isteği (action=CityScreen, function=activateWonder). Ambrosia/premium alanı varsa 0 zorlanır (asla ambrosia harcanmaz).
+    // Döner: { errors, successes }. Canlıda doğrulanmadı.
+    G.activateWonder = async (cityId, position, act) => {
+      const fields = { action: 'CityScreen', function: 'activateWonder', ...(act || {}) };
+      delete fields.actionRequest;
+      delete fields.ajax;
+      for (const k of Object.keys(fields)) if (/ambros|premium/i.test(k)) fields[k] = '0';
+      Object.assign(fields, { cityId, position, backgroundView: 'city', currentCityId: cityId, templateView: 'temple' });
+      const r = await request(fields, { post: true });
+      return { errors: r.errors, successes: r.successes };
     };
 
     // Barbar köyünün seviyesi, içindeki kaynaklar ve toparlanma bitiş zamanı.

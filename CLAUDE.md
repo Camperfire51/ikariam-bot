@@ -80,8 +80,16 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   countdown alanlarının hangisinin etkinlik, hangisinin bekleme olduğu alan adından/iki sayaçta kısa olandan tahmin ediliyor;
   anlaşılamazsa `active: null` ve ham ekran `forge.v1.dump`'a. Sorun çıkarsa Günlük dökümünü iste.
   Süre verisi (`IB.recordAttackTime`/`IB.levelTimes`/`IB.forgePlan` in `src/table.js`, anahtar `ikabot.barbar.times.v1`):
-  sadece veri ve plan hesabı, **örs basılmıyor** (kullanıcı isteği: önce veri). Sonraki adım: plana göre en son seviyelerde
-  örsü otomatik basmak (tapınaklı örs şehri başına 1 gün, kullanıcının verdiği değer).
+  veri ve tablo için plan hesabı (`IB.forgePlan`).
+- **Örs + Poseidon otomatik basma canlıda henüz doğrulanmadı** (`Manager.wonderTick`/`wonderPlan`/`fireWonder`/`rotationEnds`/
+  `cycleModel`, `Rotation.expectedEnd` in `src/rotation.js`; `G.activateWonder`, `G.isPoseidonIsland`, `templeState().ready/act`
+  in `src/game.js`; tikler `ikabot.barbar.wonderAuto.v1`, varsayılan açık). Kullanıcı isteği: mucize barbar botuyla paralel
+  hesaplansın, rotasyonun EN SON turlarına yetsin: son seviyenin savaşının tahmini bitişi E − mucize süresi anında basılır
+  (örn. 24 sa rotasyon, 20 sa örs → 4. saatte). Birden fazla rotasyonda en önce biten; birden fazla tapınaklı şehirde süreler
+  toplanıp art arda. Süre ilk basışta ölçülür (`forge.v1` → `dur`; o zamana kadar 1 gün, kullanıcının eski değeri).
+  Tahminler: basma isteği action=CityScreen&function=activateWonder (ekranda bağlantı/form bulunursa o),
+  basılabilirlik `js_WonderViewButton.buttonState === 'enabled'`, Poseidon harika numarası 7 (ad okunamazsa). Sorun çıkarsa
+  Günlük dökümündeki `ikabot.barbar.forge.v1` (`actDump`, `pdump`, `plans`) iste.
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in
   `src/rotation.js`). Ana saldırı dönünce köyde kaynak kaldıysa **her zaman** (miktar ne olursa olsun; eski "Ek
   seferler" seçeneği kullanıcı isteğiyle kaldırıldı, geri getirme): 1 şahmerdan (köyün süresini uzatır, geri döner; tekrar basılmaz),

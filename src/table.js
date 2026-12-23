@@ -354,7 +354,7 @@
   // savaşın bitişi (askerler dönüş yoluna çıktığı an), eve dönüş, köyün yeniden kurulacağı an ve bir sonraki seviyenin
   // varışı. Bir seviyenin "tur süresi" = o seviyenin varışından aynı rotasyonda bir sonraki seviyenin varışına kadar
   // geçen süre (savaş, dönüş, köyün toparlanması, şahmerdan taktiği, bekleme hepsi içinde). Örs planı bununla hesaplanır
-  // (bkz. IB.forgePlan). Şimdilik sadece veri toplanır, örs basılmaz (kullanıcı isteği).
+  // (bkz. IB.forgePlan) ve mucizeler rotasyonun son turlarına göre basılır (bkz. rotation.js Manager.wonderTick).
   const TIME_KEY = 'ikabot.barbar.times.v1';
   const TIME_KEEP = 300;
   const CYCLE_MAX = 3 * 86400; // bundan uzun ara (rotasyon durmuş, sömürge yeniden kurulmuş) tur süresi sayılmaz

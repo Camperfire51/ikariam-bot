@@ -17,6 +17,23 @@
   const FORGE_KEY = 'ikabot.barbar.forge.v1';
   const FORGE_SCAN_MS = 12 * 3600000; // örslü adada tapınaklı şehirlerin taranma aralığı
   const FORGE_STATE_SEC = 1800; // çalışan rotasyon varken örs durumu en az bu aralıkla tazelenir (panel için)
+  // ---------- Mucize planı (örs + Poseidon otomatik basma, bkz. Manager.wonderTick) ----------
+  // Kullanıcı isteği: mucize rotasyonun EN SON turlarına yetecek şekilde basılır. Rotasyonun son seviyesinin savaşının
+  // bitişi (E) ölçülen tur sürelerinden tahmin edilir; mucizenin süresi (D, basılabilir şehirlerinki toplanır) kadar önce
+  // (E − D) basılır. Örn. rotasyon 24 sa, örs 20 sa: ilk 4 saat basılmaz, 4. saatte basılır, son 20 saati kapsar.
+  const WONDER_AUTO_KEY = 'ikabot.barbar.wonderAuto.v1'; // { forge: bool, poseidon: bool }, varsayılan açık
+  const WONDER_MIN_LEFT = 3600; // rotasyonun son savaşına bundan az kaldıysa basılmaz (mucize boşa gider)
+  const WONDER_RECHECK_SEC = 1800;
+  const WONDERS = [
+    { key: 'forge', name: 'Örs', icon: '⚒', stateKey: 'state', scanKey: 'cities', match: (isl) => G.isForgeIsland(isl) },
+    { key: 'poseidon', name: 'Poseidon', icon: '🔱', stateKey: 'pstate', scanKey: 'poseidon', match: (isl) => G.isPoseidonIsland(isl) },
+  ];
+  const fmtWhen = (sec) =>
+    new Date(sec * 1000).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const fmtHours = (sec) => {
+    const m = Math.round(Math.max(0, sec) / 60);
+    return (m >= 60 ? Math.floor(m / 60) + 'sa ' : '') + (m % 60) + 'dk';
+  };
   const STOCK_CHECK_MS = [900000, 1500000]; // asker havuzunun düzenli kontrol aralığı: rastgele 15-25 dk
   const SPEAR_CHECK_MS = [1800000, 3000000]; // sömürgedeki mızrakçılara bakma aralığı: rastgele 30-50 dk
   // Bir rotasyonun iki kontrolü arasındaki en uzun bekleme. Zamanı bilinen işler (gönderim anı, dönen gemiler)
@@ -67,7 +84,9 @@
   // (kullanıcı isteği). Varış tahmin olduğu için varışın ±5 dk'sında biten örs de geçersiz sayılır.
   // Döner: { forge: true|false } ya da { invalid: sebep }.
   const FORGE_MARGIN = 300;
-  function forgeVerdict(F0, F1, arriveAt, battleEnd) {
+  // acts: botun bastığı mucizeler ({ kind, at, until }): saldırı yoldayken bot örsü bastıysa ve örs savaştan önce
+  // başlayıp savaşın sonuna kadar sürdüyse savaş örslüdür.
+  function forgeVerdict(F0, F1, arriveAt, battleEnd, acts) {
     if (!F1 || F1.error) return { invalid: 'örs durumu okunamadı' + (F1 && F1.error ? ` (${F1.error})` : '') };
     if (F1.cities === 0 && (!F0 || F0.cities === 0)) return { forge: false }; // örslü adada tapınaklı şehir yok
     if (!F0 || F0.error) {
@@ -81,6 +100,12 @@
     const fresh = F1.ends.some((e) => e > F0.at && !F0.ends.some((x) => near(x, e)));
     if (F0.active && F0.until >= battleEnd + 60) return { forge: true };
     if (F0.active && F0.until > arriveAt - FORGE_MARGIN) return { invalid: `örs savaşın ortasında bitti (${fmtTime(F0.until)})` };
+    if (!F0.active) {
+      const a = (acts || []).find(
+        (x) => x.kind === 'forge' && x.at >= F0.at - 5 && x.at <= arriveAt - FORGE_MARGIN && x.until >= battleEnd + 60
+      );
+      if (a) return { forge: true };
+    }
     if (F1.active || fresh) return { invalid: 'örs, saldırı yoldayken ya da savaş sırasında basıldı' };
     return { forge: false };
   }
@@ -348,6 +373,37 @@
     // Örs şu an etkinse (ve en az 1 saat daha sürecekse) o seviyenin örslü kaybı kullanılır (asker havuzu için).
     plan(level) {
       return IB.planForLevel(level, this.mgr.forgeOn());
+    }
+
+    // Mucize planı için: bu rotasyonun son seviyesinin (tablonun son seviyesi) ana savaşının tahmini bitişi (sn).
+    // Son gönderilen saldırının varışından başlayıp her seviyenin ölçülen tur süresi eklenir (gecikmiş tahmin şimdiye
+    // çekilir). Döner: sn, ya da null (rotasyon bitti / seviye bilinmiyor / tur süresi hiç ölçülmedi).
+    expectedEnd(cyc) {
+      const limit = IB.maxTableLevel();
+      const now = IB.now();
+      const next = this.st.nextLevel;
+      if (!limit || !next) return null;
+      const la = this.st.lastAttack;
+      let L;
+      let T;
+      if (la && la.arriveAt && la.level <= next && la.level >= next - 1 && la.level <= limit && now - la.arriveAt < 86400) {
+        L = la.level;
+        T = la.arriveAt;
+        if (L === limit) {
+          const end = la.battleEnd || T + cyc.battle(L);
+          return end > now ? end : null;
+        }
+      } else {
+        if (next > limit) return null;
+        L = next;
+        T = now + (this.st.journey || JOURNEY_DEFAULT);
+      }
+      for (; L < limit; L++) {
+        const c = cyc.cycle(L);
+        if (!c) return null;
+        T = Math.max(T + c, now);
+      }
+      return T + cyc.battle(limit);
     }
 
     // Ana saldırının gemisi. Köy ayaktaysa kaynak oyundan (köy penceresi, arka planda) okunur ve gereken gemi
@@ -986,7 +1042,7 @@
       const journey = la.journey || st.journey || JOURNEY_DEFAULT;
       const battleEnd = back.eventTime - journey;
       const arriveAt = la.arriveAt || battleEnd;
-      const v = forgeVerdict(la.forge0, F1, arriveAt, battleEnd);
+      const v = forgeVerdict(la.forge0, F1, arriveAt, battleEnd, this.mgr.forgeInfo().acts);
       la.lossMeasured = true;
       la.lost = lost;
       la.battleEnd = battleEnd;
@@ -1575,10 +1631,12 @@
       return new Set(this._cityIds);
     },
 
-    // ---------- Örs (Hephaistos'un Demirhanesi mucizesi) ----------
-    // Örslü adada tapınağı olan şehirler 12 saatte bir (ya da şehir listesi değişince) taranır: her şehrin binaları ve
-    // adasının harikası okunur. Örsün etkin olup olmadığı bu şehirlerin tapınak ekranından okunur (bkz. G.templeState).
-    // Okunan durum panel ve sekmeler için saklanır (ikabot.barbar.forge.v1). Örs basılmaz (henüz sadece veri toplanıyor).
+    // ---------- Mucizeler: örs (Hephaistos'un Demirhanesi) ve Poseidon ----------
+    // Tapınağı olan şehirler 12 saatte bir (ya da şehir listesi değişince) taranır: her şehrin binaları ve adasının harikası
+    // okunur. Örs adasındakiler scan.cities, Poseidon adasındakiler scan.poseidon. Mucizenin durumu bu şehirlerin tapınak
+    // ekranından okunur (bkz. G.templeState) ve panel/sekmeler için saklanır (ikabot.barbar.forge.v1: state = örs,
+    // pstate = Poseidon, dur = şehir başına ölçülen mucize süresi, acts = botun bastıkları, plans = panel metni).
+    // Mucizeler rotasyonların son turlarına yetecek anda otomatik basılır (bkz. wonderTick).
     forgeInfo() {
       try {
         return JSON.parse(localStorage.getItem(FORGE_KEY)) || {};
@@ -1592,11 +1650,12 @@
       } catch (e) {}
     },
 
-    async forgeCities(cityIds) {
+    async templeCities(cityIds) {
       const info = this.forgeInfo();
       const key = [...cityIds].sort((a, b) => a - b).join(',');
-      if (info.scan && info.scan.key === key && Date.now() - info.scan.at < FORGE_SCAN_MS) return info.scan.cities;
-      const cities = [];
+      const s = info.scan;
+      if (s && s.key === key && Array.isArray(s.poseidon) && Date.now() - s.at < FORGE_SCAN_MS) return s;
+      const scan = { key, at: Date.now(), cities: [], poseidon: [] };
       const temples = [];
       const islands = {};
       for (const id of cityIds) {
@@ -1605,58 +1664,74 @@
         if (!t || (/constructionSite/.test(t.building) && !t.level)) continue; // tapınak yok ya da ilk kez kuruluyor
         if (!islands[c.islandId]) islands[c.islandId] = await G.island(c.islandId);
         const isl = islands[c.islandId];
-        const forge = G.isForgeIsland(isl);
-        temples.push(`${c.name} (${isl.wonderName || 'harika adı yok'} #${isl.wonder}${forge ? ', örs' : ''})`);
-        if (forge) cities.push({ id: c.id, name: c.name, position: t.index, islandId: c.islandId, wonderLevel: isl.wonderLevel });
+        const kinds = WONDERS.filter((W) => W.match(isl));
+        temples.push(`${c.name} (${isl.wonderName || 'harika adı yok'} #${isl.wonder}${kinds.map((W) => ', ' + W.name.toLowerCase()).join('')})`);
+        for (const W of kinds)
+          scan[W.scanKey].push({ id: c.id, name: c.name, position: t.index, islandId: c.islandId, wonderLevel: isl.wonderLevel });
       }
       const fresh = this.forgeInfo();
-      fresh.scan = { key, at: Date.now(), cities };
+      fresh.scan = scan;
       this.saveForge(fresh);
+      const names = (list) => (list.length ? ` (${list.map((c) => c.name).join(', ')})` : '');
       const msg =
-        `Örs taraması: tapınaklı şehirler: ${temples.join(', ') || 'yok'}. Örslü adada tapınaklı şehir: ${cities.length}` +
-        (cities.length ? ` (${cities.map((c) => c.name).join(', ')}).` : '.');
+        `Mucize taraması: tapınaklı şehirler: ${temples.join(', ') || 'yok'}. ` +
+        `Örs adasında tapınaklı şehir: ${scan.cities.length}${names(scan.cities)}; Poseidon adasında: ${scan.poseidon.length}${names(scan.poseidon)}.`;
       if (msg !== info.scanMsg) {
         IB.log(msg);
         const f2 = this.forgeInfo();
         f2.scanMsg = msg;
         this.saveForge(f2);
       }
-      return cities;
+      return scan;
     },
 
-    // Örsün şu anki durumu (maxAge sn'den eskiyse oyundan taze okunur). Döner: { at, cities: örslü adada tapınaklı
-    // şehir sayısı, active: true|false|null (anlaşılamadı), until: etkinliğin bitişi, ends: bütün sayaç bitişleri }
-    // ya da okunamadıysa { at, error }. Hata atmaz (duraklatma hariç): saldırı akışını engellemez.
-    async forgeNow(maxAge = 60) {
+    // Bir mucizenin şu anki durumu (maxAge sn'den eskiyse oyundan taze okunur). Döner: { at, cities: mucize adasında
+    // tapınaklı şehir sayısı, active: true|false|null (anlaşılamadı), until: etkinliğin bitişi, ends: bütün sayaç
+    // bitişleri, per: şehir şehir { id, name, position, ready, active, until, ends, act } } ya da okunamadıysa
+    // { at, error }. Hata atmaz (duraklatma hariç): saldırı akışını engellemez.
+    async wonderNow(kind = 'forge', maxAge = 60) {
+      const W = WONDERS.find((w) => w.key === kind);
       const info = this.forgeInfo();
-      // Okunamadıysa (hata) panel için en erken 5 dk sonra tekrar denenir; maxAge 0 ise hep taze okunur.
-      if (info.state && IB.now() - info.state.at < (info.state.error ? Math.min(maxAge, 300) : maxAge)) return info.state;
+      const old = info[W.stateKey];
+      // Okunamadıysa (hata) en erken 5 dk sonra tekrar denenir; maxAge 0 ise hep taze okunur.
+      if (old && IB.now() - old.at < (old.error ? Math.min(maxAge, 300) : maxAge)) return old;
       let state;
       try {
         const ids = this._cityIds || [];
         if (!ids.length) throw new GameError('şehir listesi henüz okunmadı', 'session');
-        const cities = await this.forgeCities(ids);
+        const cities = (await this.templeCities(ids))[W.scanKey] || [];
         let active = false;
         let until = null;
         const ends = [];
         const unknown = [];
+        const per = [];
         for (const c of cities) {
           const t = await G.templeState(c.id, c.position);
           ends.push(...t.ends);
+          per.push({
+            id: c.id, name: c.name, position: c.position, ready: t.ready, active: t.active, until: t.until, ends: t.ends,
+            act: t.act, raw: t.raw.slice(0, 600),
+          });
           if (t.active === null) unknown.push(`${c.name}: ${t.raw}`);
           else if (t.active) {
             active = true;
             until = Math.max(until || 0, t.until || 0) || null;
           }
         }
-        state = { at: IB.now(), cities: cities.length, active: active ? true : unknown.length ? null : false, until, ends };
+        state = { at: IB.now(), cities: cities.length, active: active ? true : unknown.length ? null : false, until, ends, per };
         if (unknown.length) {
           const dump = unknown.join(' || ').slice(0, 4000);
+          const dk = kind === 'forge' ? 'dump' : 'pdump';
           const f = this.forgeInfo();
-          if (f.dump !== dump) {
-            f.dump = dump;
+          if (f[dk] !== dump) {
+            f[dk] = dump;
             this.saveForge(f);
-            IB.log(`Örs durumu tapınak ekranından anlaşılamadı; bu sırada ölçülen kayıplar tabloya yazılmaz. Bot çubuğundaki 📋 Günlük dökümünü gönder. ${dump.slice(0, 600)}`, 'warn');
+            IB.log(
+              `${W.name} durumu tapınak ekranından anlaşılamadı` +
+                (kind === 'forge' ? '; bu sırada ölçülen kayıplar tabloya yazılmaz ve örs otomatik basılmaz.' : '; otomatik basılmaz.') +
+                ` Bot çubuğundaki 📋 Günlük dökümünü gönder. ${dump.slice(0, 600)}`,
+              'warn'
+            );
           }
         }
       } catch (e) {
@@ -1665,9 +1740,208 @@
         state = { at: IB.now(), error: (e && e.message) || String(e) };
       }
       const f = this.forgeInfo();
-      f.state = state;
+      f[W.stateKey] = state;
       this.saveForge(f);
       return state;
+    },
+
+    forgeNow(maxAge = 60) {
+      return this.wonderNow('forge', maxAge);
+    },
+
+    // Otomatik basma açık mı (mucize başına, paneldeki tik; varsayılan açık).
+    wonderAuto(kind) {
+      try {
+        const v = JSON.parse(localStorage.getItem(WONDER_AUTO_KEY) || '{}') || {};
+        return v[kind] !== false;
+      } catch (e) {
+        return true;
+      }
+    },
+    setWonderAuto(kind, on) {
+      let v = {};
+      try {
+        v = JSON.parse(localStorage.getItem(WONDER_AUTO_KEY) || '{}') || {};
+      } catch (e) {}
+      v[kind] = !!on;
+      try {
+        localStorage.setItem(WONDER_AUTO_KEY, JSON.stringify(v));
+      } catch (e) {}
+      const W = WONDERS.find((w) => w.key === kind);
+      IB.log(`${W.icon} ${W.name} otomatik basma ${on ? 'açıldı' : 'kapatıldı'}.`);
+      this._wonderAt = 0;
+      this.wake();
+      emit();
+    },
+
+    // Tur süreleri (seviye başına ölçülen; ölçülmeyen seviye ölçülenlerin ortalaması) ve savaş süreleri.
+    cycleModel() {
+      const limit = IB.maxTableLevel();
+      const cycles = {};
+      const battles = {};
+      for (let L = 1; L <= limit; L++) {
+        const t = IB.levelTimes(L);
+        if (t && t.cycle) cycles[L] = t.cycle;
+        if (t && t.battle) battles[L] = t.battle;
+      }
+      const avg = (o) => {
+        const v = Object.values(o);
+        return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+      };
+      const ac = avg(cycles);
+      const ab = avg(battles);
+      return {
+        measured: Object.keys(cycles).length,
+        cycle: (L) => cycles[L] || ac,
+        battle: (L) => battles[L] || ab || 1800,
+      };
+    },
+
+    // Çalışan rotasyonların son savaşlarının tahmini bitişleri.
+    rotationEnds() {
+      const cyc = this.cycleModel();
+      const running = this.rotations.filter((r) => r.ready);
+      const ends = [];
+      for (const r of running) {
+        const end = r.expectedEnd(cyc);
+        if (end) ends.push({ label: r.label, end });
+      }
+      return { ends, running: running.length, measured: cyc.measured };
+    },
+
+    // Bir mucizenin planı (istek yapmaz). Döner: { msg, next: sonraki bakış (sn), fire: basılacak şehir, start, E }.
+    // Basılabilir şehirlerin süreleri toplanır (art arda basılır); en yakın biten rotasyonun son savaşı E ise
+    // basma anı E − toplam süre. Mucize etkinken ya da bekleme süresindeyken basılmaz.
+    wonderPlan(W, state, re) {
+      const now = IB.now();
+      const info = this.forgeInfo();
+      const dur = (c) => (info.dur && info.dur[c.id]) || IB.FORGE_SEC_PER_CITY;
+      if (!state) return { msg: 'durum henüz okunmadı.', next: now + 300 };
+      if (state.error) return { msg: `durum okunamadı: ${state.error}`, next: now + 600 };
+      const per = state.per || [];
+      if (!per.length) return { msg: 'mucize adasında tapınaklı şehrin yok.', next: now + WONDER_RECHECK_SEC };
+      if (state.active === null) return { msg: 'tapınak ekranından anlaşılamadı; basılmıyor (📋 Günlük dökümünü gönder).', next: now + WONDER_RECHECK_SEC };
+      if (state.active && state.until > now) return { msg: `ETKİN, bitiş ${fmtWhen(state.until)}.`, next: state.until + 30, active: true };
+      const block = (this._wonderBlock || {})[W.key];
+      if (block && block.until > now) return { msg: block.msg, next: block.until };
+      const ready = per.filter((c) => c.ready === true || (c.ready === null && !c.active && !c.ends.some((e) => e > now)));
+      const fut = re.ends.filter((x) => x.end - now >= WONDER_MIN_LEFT).sort((a, b) => a.end - b.end);
+      if (!fut.length)
+        return {
+          msg: !re.running
+            ? 'çalışan rotasyon yok; basılmıyor.'
+            : re.measured === 0
+              ? 'seviyelerin tur süreleri henüz ölçülmedi; rotasyonun bitişi hesaplanamıyor, basılmıyor.'
+              : 'rotasyonların son savaşına 1 saatten az kaldı ya da rotasyon bitti; basılmıyor.',
+          next: now + WONDER_RECHECK_SEC,
+        };
+      const E = fut[0];
+      if (!ready.length) {
+        const waits = per.flatMap((c) => c.ends).filter((e) => e > now);
+        const nx = waits.length ? Math.min(...waits) : null;
+        return {
+          msg: `bekleme süresinde${nx ? `, ${fmtWhen(nx)} tekrar basılabilir` : ''}. ${E.label} son savaşı ~${fmtWhen(E.end)}.`,
+          next: nx ? nx + 30 : now + WONDER_RECHECK_SEC,
+          E,
+        };
+      }
+      const cover = ready.reduce((a, c) => a + dur(c), 0);
+      const start = E.end - cover;
+      const learned = ready.every((c) => info.dur && info.dur[c.id]);
+      const base =
+        `${E.label} son savaşı ~${fmtWhen(E.end)} bitiyor; ${ready.length} şehirle ${fmtHours(cover)}` +
+        (learned ? '' : ' (süre henüz ölçülmedi, 1 gün sayıldı)');
+      if (now >= start) return { msg: `${base} → şimdi basılıyor.`, fire: ready[0], start, E };
+      return { msg: `${base} → ${fmtWhen(start)} basılacak (${fmtHours(start - now)} sonra).`, next: start, start, E };
+    },
+
+    // Mucizeyi basar ve sonucu oyundan taze okuyarak doğrular; süresi (bitiş − basma anı) şehir için öğrenilir.
+    async fireWonder(W, p) {
+      const c = p.fire;
+      const at = IB.now();
+      const blockFor = (sec, msg) => {
+        this._wonderBlock = this._wonderBlock || {};
+        this._wonderBlock[W.key] = { until: IB.now() + sec, msg };
+        return { msg, next: IB.now() + sec, E: p.E };
+      };
+      let res;
+      try {
+        res = await G.activateWonder(c.id, c.position, c.act);
+      } catch (e) {
+        if (e instanceof GameError && e.kind === 'paused') throw e;
+        IB.log(`${W.icon} ${W.name} basılamadı (${c.name}): ${(e && e.message) || e}. 15 dk sonra tekrar denenecek.`, 'warn');
+        return blockFor(900, `basılamadı: ${(e && e.message) || e}; 15 dk sonra tekrar denenecek.`);
+      }
+      if (res.errors.length) {
+        IB.log(`${W.icon} ${W.name} basılamadı (${c.name}), oyunun cevabı: ${res.errors.join(' / ')}. 1 saat sonra tekrar denenecek.`, 'warn');
+        return blockFor(3600, `oyun basmayı kabul etmedi: ${res.errors.join(' / ')}; 1 saat sonra tekrar denenecek.`);
+      }
+      const st = await this.wonderNow(W.key, 0);
+      const me = (st.per || []).find((x) => x.id === c.id);
+      const until = me && me.active && me.until ? me.until : st.active && st.until ? st.until : null;
+      if (!until || until <= at) {
+        const f = this.forgeInfo();
+        f.actDump = `${W.name} ${c.name}: istek ${JSON.stringify(c.act || 'bilinen istek')}; cevap: ${(res.successes || []).join(' / ') || '-'}; ekran: ${(me && me.raw) || st.error || '?'}`.slice(0, 3000);
+        this.saveForge(f);
+        IB.log(
+          `${W.icon} ${W.name} basma isteği gönderildi (${c.name}) ama mucize etkin görünmüyor. 6 saat tekrar denenmeyecek; ` +
+            'bot çubuğundaki 📋 Günlük dökümünü gönder.',
+          'warn'
+        );
+        return blockFor(6 * 3600, 'basıldı ama etkin görünmüyor; 6 saat beklenecek (📋 Günlük dökümünü gönder).');
+      }
+      const f = this.forgeInfo();
+      f.dur = f.dur || {};
+      f.dur[c.id] = Math.round(until - at);
+      f.acts = [...(f.acts || []), { kind: W.key, cityId: c.id, at: Math.round(at), until }].slice(-20);
+      this.saveForge(f);
+      const msg =
+        `${W.icon} ${W.name} basıldı (${c.name}): bitiş ${fmtWhen(until)} (${fmtHours(until - at)}). ` +
+        `${p.E.label} rotasyonunun son savaşı ~${fmtWhen(p.E.end)}.`;
+      IB.log(msg);
+      IB.notify(`${W.name} basıldı`, msg);
+      return { msg: `ETKİN, bitiş ${fmtWhen(until)}.`, next: until + 30, E: p.E };
+    },
+
+    // Barbar döngüsünde her turda çağrılır; zamanı gelmediyse hemen döner. Her mucize için plan çıkarılır, basma anı
+    // geldiyse tapınak ekranı taze okunup plan doğrulanır ve basılır. Plan metni panel için saklanır.
+    async wonderTick() {
+      if (Date.now() < (this._wonderAt || 0)) return;
+      const now = IB.now();
+      const re = this.rotationEnds();
+      const plans = {};
+      let next = now + WONDER_RECHECK_SEC;
+      for (const W of WONDERS) {
+        const cached = this.forgeInfo()[W.stateKey];
+        // Okunan sayaçlardan biri bittiyse (mucize bitti / bekleme bitti) durum eskidir: taze oku.
+        const stale = cached && !cached.error && (cached.ends || []).some((e) => e <= now && e > cached.at);
+        let state = await this.wonderNow(W.key, stale ? 0 : FORGE_STATE_SEC);
+        let p = this.wonderPlan(W, state, re);
+        const auto = this.wonderAuto(W.key);
+        if (p.fire && auto) {
+          state = await this.wonderNow(W.key, 0);
+          p = this.wonderPlan(W, state, re);
+          if (p.fire) p = await this.fireWonder(W, p);
+        } else if (p.fire) {
+          p = { ...p, msg: p.msg.replace('şimdi basılıyor', 'basma zamanı geldi ama otomatik basma kapalı'), next: now + WONDER_RECHECK_SEC };
+        } else if (!auto) p = { ...p, msg: p.msg + ' (Otomatik basma kapalı.)' };
+        plans[W.key] = { at: IB.now(), msg: p.msg, start: p.start || null, end: p.E ? p.E.end : null };
+        if (p.next) next = Math.min(next, p.next);
+        // Plan (basma anı) belirgin değişince günlüğe bir kez yazılır.
+        this._wonderLogged = this._wonderLogged || {};
+        if (auto && p.start && IB.now() < p.start) {
+          const lk = Math.round(p.start / 1800);
+          if (this._wonderLogged[W.key] !== lk) {
+            this._wonderLogged[W.key] = lk;
+            IB.log(`${W.icon} ${W.name} planı: ${p.msg}`);
+          }
+        }
+      }
+      const f = this.forgeInfo();
+      f.plans = plans;
+      this.saveForge(f);
+      emit();
+      this._wonderAt = Math.max(Date.now() + 60000, next * 1000);
     },
 
     // Örs şu an etkin ve en az 1 saat daha sürecek mi (son okunan duruma göre; istek yapmaz).
@@ -1992,16 +2266,28 @@
             this.current = 'stock';
             emit();
             await this.checkStocks();
-            // Panelde örs durumu güncel kalsın (çalışan rotasyon varken yarım saatte bir).
-            if (this.rotations.some((r) => r.ready) && !IB.isPaused('barbar')) {
+            // Mucizeler (örs, Poseidon): durum yarım saatte bir tazelenir, basma anı gelince otomatik basılır.
+            const wonderOn = this.rotations.some((r) => r.ready) && !IB.isPaused('barbar');
+            if (wonderOn) {
+              this.current = 'wonder';
+              emit();
               try {
-                await this.forgeNow(FORGE_STATE_SEC);
-              } catch (e) {} // duraklatıldı: bir sonraki turda
+                await this.wonderTick();
+              } catch (e) {
+                if (!(e instanceof GameError && e.kind === 'paused')) {
+                  console.error(e);
+                  const m = (e && e.message) || String(e);
+                  if (this._wonderErr !== m) IB.log(`Mucize planı hatası: ${m}. 10 dk sonra tekrar denenecek.`, 'warn');
+                  this._wonderErr = m;
+                  this._wonderAt = Date.now() + 600000;
+                }
+              }
             }
             this.current = null;
             emit();
 
             const nexts = this.rotations.filter((r) => r.running).map((r) => r.st.nextAt || 0);
+            if (wonderOn && this._wonderAt) nexts.push(this._wonderAt);
             for (const o of this.stockOrigins()) nexts.push((this._stockAt[o] || 0) + this.stockGap(o));
             const waitMs = nexts.length ? Math.min(MAX_WAIT_SEC * 1000, Math.max(1000, Math.min(...nexts) - Date.now())) : 60000;
             await this.sleep(waitMs);
@@ -2048,6 +2334,7 @@
     if (!Manager.rotations.some((r) => r.running)) return;
     for (const r of Manager.rotations) if (r.running) r.st.nextAt = 0;
     Manager._stockAt = {};
+    Manager._wonderAt = 0;
     IB.log('Şimdi kontrol et istendi: çalışan rotasyonlar ve asker havuzu beklemeden oyundan okunuyor.');
     Manager.save();
     Manager.wake();

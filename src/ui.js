@@ -119,6 +119,13 @@
           <button id="add">+ Rotasyon ekle</button>
           <button id="notifyBtn">Bildirimlere izin ver</button>
         </div>
+        <div class="card wonders" id="wonders">
+          <div class="tbl-note"><b>Mucizeler (otomatik basma)</b>: örs (Hephaistos'un Demirhanesi) ve Poseidon, rotasyonların <b>en son turlarına</b> yetecek anda basılır. Bot rotasyonun son seviyesinin savaşının ne zaman biteceğini ölçülen tur sürelerinden hesaplar ve mucizenin süresi kadar önce basar (örn. rotasyon 24 sa, örs 20 sa: ilk 4 saat basılmaz, 4. saatte basılır, son 20 saati kapsar). Birden fazla tapınaklı şehir varsa süreleri toplanır, art arda basılır. Mucizenin süresi ilk basışta oyundan ölçülür (o zamana kadar 1 gün sayılır).</div>
+          <label class="row" style="cursor:pointer"><input type="checkbox" id="wForge"> <b>⚒ Örsü otomatik bas</b></label>
+          <div class="fs" id="wForgeMsg"></div>
+          <label class="row" style="cursor:pointer"><input type="checkbox" id="wPos"> <b>🔱 Poseidon'u otomatik bas</b></label>
+          <div class="fs" id="wPosMsg"></div>
+        </div>
         <div id="cards" style="display:grid;gap:8px"></div>
         <div class="log" id="log"></div>
       </div>
@@ -241,6 +248,7 @@
     $('passiveNote').style.display = passive ? 'block' : 'none';
     $('add').disabled = passive;
     $('notifyBtn').style.display = window.Notification && Notification.permission === 'default' ? '' : 'none';
+    wonderView();
 
     for (const el of $('cards').querySelectorAll('.card')) {
       const r = M.get(el.dataset.id);
@@ -431,6 +439,28 @@
         (missing.length ? ` Tabloda olmayan ya da askersiz seviye: ${missing.join(', ')} — köy bu seviyedeyken saldırı gitmez, eklenince devam eder.` : '');
   }
 
+  // Mucizeler kutusu: otomatik basma tikleri ve botun son planı (bkz. Manager.wonderTick).
+  function wonderView() {
+    if (!M.wonderAuto) return;
+    const fi = M.forgeInfo();
+    const plans = fi.plans || {};
+    for (const [kind, box, msg] of [['forge', 'wForge', 'wForgeMsg'], ['poseidon', 'wPos', 'wPosMsg']]) {
+      $(box).checked = M.wonderAuto(kind);
+      $(box).disabled = M.passive;
+      const p = plans[kind];
+      $(msg).textContent = p
+        ? `${p.msg} (${new Date(p.at * 1000).toLocaleTimeString('tr-TR')})`
+        : 'Henüz plan yok; çalışan rotasyon olunca tapınaklar okunur ve plan çıkarılır.';
+      $(msg).className = 'fs' + (p && /ETKİN/.test(p.msg) ? ' on' : '');
+    }
+  }
+  for (const [kind, box] of [['forge', 'wForge'], ['poseidon', 'wPos']])
+    $(box).addEventListener('change', () => {
+      if (M.passive) return;
+      M.setWonderAuto(kind, $(box).checked);
+      wonderView();
+    });
+
   // Sabit üst çubuk: örsün oyundan son okunan durumu. Tablo sekmesinde ayrıca örs planı (sadece hesap).
   function forgeView() {
     const fi = M.forgeInfo ? M.forgeInfo() : {};
@@ -453,7 +483,7 @@
     const n = fi.scan ? fi.scan.cities.length : null;
     const p = IB.forgePlan(n || 0);
     $('tblPlan').textContent =
-      'Örs planı (şimdilik sadece hesap; bot örs basmaz): ' +
+      'Örs planı (bütün tablo için hesap; otomatik basma Rotasyonlar sekmesindeki Mucizeler kutusunda): ' +
       (p.total
         ? `bütün tablo (1-${p.to}) kesintisiz ~${fmtLong(p.total)} sürüyor (${p.measured}/${p.levels} seviyenin tur süresi ölçüldü, gerisi ölçülenlerin ortalaması). `
         : 'seviyelerin tur süreleri henüz ölçülmedi; bot saldırdıkça seviye seviye ölçülür (⏱). ') +
@@ -588,7 +618,7 @@
     }
   } catch (e) {}
   liveTick = IB.live.attach(root, () => {
-    const cur = M.current === 'stock' ? 'asker havuzu' : M.current ? (M.get(M.current) || {}).label : null;
+    const cur = M.current === 'stock' ? 'asker havuzu' : M.current === 'wonder' ? 'mucize planı' : M.current ? (M.get(M.current) || {}).label : null;
     return {
       paused: IB.isPaused('barbar'),
       passive: M.passive,

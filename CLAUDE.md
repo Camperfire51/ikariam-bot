@@ -81,17 +81,15 @@ oyundan taze okur, kendi kaydına güvenmez; bu ilkeyi koru.
   anlaşılamazsa `active: null` ve ham ekran `forge.v1.dump`'a. Sorun çıkarsa Günlük dökümünü iste.
   Süre verisi (`IB.recordAttackTime`/`IB.levelTimes`/`IB.forgePlan` in `src/table.js`, anahtar `ikabot.barbar.times.v1`):
   veri ve tablo için plan hesabı (`IB.forgePlan`).
-- **Örs + Poseidon otomatik basma canlıda henüz doğrulanmadı** (`Manager.wonderTick`/`wonderPlan`/`fireWonder`/`rotationEnds`/
-  `cycleModel`, `Rotation.expectedEnd` in `src/rotation.js`; `G.activateWonder`, `G.isPoseidonIsland`, `templeState().ready/act`
-  in `src/game.js`; tikler `ikabot.barbar.wonderAuto.v1`, varsayılan açık). Kullanıcı isteği: mucize barbar botuyla paralel
-  hesaplansın, rotasyonun EN SON turlarına yetsin: son seviyenin savaşının tahmini bitişi E − mucize süresi anında basılır
-  (örn. 24 sa rotasyon, 20 sa örs → 4. saatte). Birden fazla rotasyonda en önce biten; birden fazla tapınaklı şehirde
-  art arda. Süre sabit (kullanıcı: örs her basışta 1 gün, Poseidon 4 saat; `WONDERS[].dur`), ölçülmez. Bekleme süresi
-  oyundan: tapınak sayaçları (`readyAt` in `wonderPlan`), basınca bekleme uzunluğu `forge.v1` → `cd`'ye. Açıklama
-  rotasyonun kalanının örslü/örssüz kısmını yazar (kullanıcı isteği).
+- **Örs + Poseidon otomatik basma canlıda henüz doğrulanmadı** (`Manager.wonderTick`/`wonderPlan`/`fireWonder` in
+  `src/rotation.js`; `G.activateWonder`, `G.isPoseidonIsland`, `templeState().ready/act` in `src/game.js`; tikler
+  `ikabot.barbar.wonderAuto.v1`, varsayılan açık). Kullanıcı isteği (2026-12-24): çalışan barbar rotasyonu olduğu sürece
+  hazır oldukça basılır, her basışta 30-60 sn rastgele gecikme (`WONDER_DELAY_MIN/MAX`, `_wonderPending`); en önemli ana
+  saklamaya çalışma. Eski plan (rotasyonun son turlarına yetecek an, `rotationEnds`/`cycleModel`/`expectedEnd`, bekleme
+  süresi `cd` öğrenme) kullanıcı "cd yanlış hesaplanıyor" deyince kaldırıldı; geri getirme. Etkinken basılmaz.
   Tahminler: basma isteği action=CityScreen&function=activateWonder (ekranda bağlantı/form bulunursa o),
   basılabilirlik `js_WonderViewButton.buttonState === 'enabled'`, Poseidon harika numarası 7 (ad okunamazsa). Sorun çıkarsa
-  Günlük dökümündeki `ikabot.barbar.forge.v1` (`actDump`, `pdump`, `plans`) iste.
+  Günlük dökümündeki `ikabot.barbar.forge.v1` (`actDump`, `pdump`, `plans`, `state`/`pstate` → `per[].raw`) iste.
 - **Barbar şahmerdan taktiği canlıda henüz doğrulanmadı** (`followUp`/`startTactic`/`tacticAfterRam`/`tacticRound` in
   `src/rotation.js`). Ana saldırı dönünce köyde kaynak kaldıysa **her zaman** (miktar ne olursa olsun; eski "Ek
   seferler" seçeneği kullanıcı isteğiyle kaldırıldı, geri getirme): 1 şahmerdan (köyün süresini uzatır, geri döner; tekrar basılmaz),

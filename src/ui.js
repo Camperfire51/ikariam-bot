@@ -120,7 +120,7 @@
           <button id="notifyBtn">Bildirimlere izin ver</button>
         </div>
         <div class="card wonders" id="wonders">
-          <div class="tbl-note"><b>Mucizeler (otomatik basma)</b>: örs (Hephaistos'un Demirhanesi) ve Poseidon, rotasyonların <b>en son turlarına</b> yetecek anda basılır. Bot rotasyonun son seviyesinin savaşının ne zaman biteceğini ölçülen tur sürelerinden hesaplar ve mucizenin süresi kadar önce basar (örn. rotasyon 24 sa, örs 20 sa: ilk 4 saat basılmaz, 4. saatte basılır, son 20 saati kapsar). Mucize her basışta örs <b>1 gün</b>, Poseidon <b>4 saat</b> sürer. Her şehrin bekleme süresi (tekrar ne zaman basılabileceği) oyundan, tapınak sayacından okunur; birden fazla tapınaklı şehir varsa beklemesi biten şehirler art arda basılır. Altta: rotasyonun kalanının ne kadarı örslü, ne kadarı örssüz geçecek.</div>
+          <div class="tbl-note"><b>Mucizeler (otomatik basma)</b>: örs (Hephaistos'un Demirhanesi) ve Poseidon, çalışan barbar rotasyonu olduğu sürece <b>hazır oldukça basılır</b> (her basışta 30-60 sn rastgele gecikme). Hazır olup olmadığı tapınak ekranından okunur; mucize zaten etkinse basılmaz, bitip tekrar basılabilir olunca basılır. Birden fazla tapınaklı şehir varsa hazır olan basılır.</div>
           <label class="row" style="cursor:pointer"><input type="checkbox" id="wForge"> <b>⚒ Örsü otomatik bas</b></label>
           <div class="fs" id="wForgeMsg"></div>
           <label class="row" style="cursor:pointer"><input type="checkbox" id="wPos"> <b>🔱 Poseidon'u otomatik bas</b></label>
@@ -450,7 +450,7 @@
       const p = plans[kind];
       $(msg).textContent = p
         ? `${p.msg} (${new Date(p.at * 1000).toLocaleTimeString('tr-TR')})`
-        : 'Henüz plan yok; çalışan rotasyon olunca tapınaklar okunur ve plan çıkarılır.';
+        : 'Henüz okunmadı; çalışan rotasyon olunca tapınaklar okunur.';
       $(msg).className = 'fs' + (p && /ETKİN/.test(p.msg) ? ' on' : '');
     }
   }
@@ -618,7 +618,7 @@
     }
   } catch (e) {}
   liveTick = IB.live.attach(root, () => {
-    const cur = M.current === 'stock' ? 'asker havuzu' : M.current === 'wonder' ? 'mucize planı' : M.current ? (M.get(M.current) || {}).label : null;
+    const cur = M.current === 'stock' ? 'asker havuzu' : M.current === 'wonder' ? 'mucizeler' : M.current ? (M.get(M.current) || {}).label : null;
     return {
       paused: IB.isPaused('barbar'),
       passive: M.passive,
